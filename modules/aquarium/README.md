@@ -11,7 +11,7 @@ An aquarium controller that works on its own, built on a YOLO UNO (ESP32-S3), wi
 | Manifest | [module.yaml](module.yaml) | broker users, entities, hub services |
 
 ```powershell
-scripts\flash.cmd aquarium -Port COM5 -Monitor     # from the repo root
+scripts\flash.cmd aquarium -Monitor     # from the repo root
 scripts\run_host_tests.cmd                          # pure-logic tests on the PC
 ```
 

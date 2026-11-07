@@ -20,8 +20,8 @@ plugging it into the hub adds Home Assistant, voice control and history.
 **Flash a board** (PlatformIO; the VS Code extension installs it):
 
 ```powershell
-scripts\flash.cmd aquarium -Port COM5 -Monitor
-scripts\flash.cmd jarvis-device -Port COM6
+scripts\flash.cmd aquarium -Monitor
+scripts\flash.cmd jarvis-device
 ```
 
 Or open [myIOT.code-workspace](myIOT.code-workspace) in VS Code: both firmware folders show up in the PlatformIO

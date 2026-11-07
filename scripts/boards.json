@@ -1,0 +1,5 @@
+{
+  "_comment": "USB serial (SER= in 'pio device list') of each physical board, so flash.ps1 picks the right port and refuses the wrong board. The serial is the chip MAC (byte-reversed device_id suffix). Update when you replace a board.",
+  "aquarium": "D8:3B:DA:A4:64:20",
+  "jarvis-device": "68:EE:8F:4D:B5:8C"
+}

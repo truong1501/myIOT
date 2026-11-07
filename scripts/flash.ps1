@@ -1,7 +1,7 @@
 # Build and flash one module's firmware with PlatformIO.
 #
-#   scripts\flash.cmd aquarium                    # build + upload (PIO picks the port)
-#   scripts\flash.cmd jarvis-device -Port COM6    # pick the port
+#   scripts\flash.cmd aquarium                    # build + upload; finds the board via scripts\boards.json
+#   scripts\flash.cmd jarvis-device -Port COM5    # force a port (refused if it is the other board)
 #   scripts\flash.cmd aquarium -Monitor           # upload, then open the serial monitor
 #   scripts\flash.cmd aquarium -BuildOnly         # compile only
 #   scripts\flash.cmd aquarium -WhatIf            # print the pio commands, run nothing
@@ -19,7 +19,7 @@ $ErrorActionPreference = "Stop"
 
 if ($Module -notin @("aquarium", "jarvis-device")) {
     Write-Output "Usage: scripts\flash.cmd <aquarium|jarvis-device> [-Port COMx] [-Monitor] [-BuildOnly] [-WhatIf]"
-    Write-Output "Example: scripts\flash.cmd aquarium -Port COM5 -Monitor"
+    Write-Output "Example: scripts\flash.cmd aquarium -Monitor   (the port is found from scripts\boards.json)"
     exit 1
 }
 
@@ -37,6 +37,29 @@ if (-not (Test-Path $Pio)) { throw "PlatformIO not found. Install the PlatformIO
 
 if (-not (Test-Path (Join-Path $Dir "include\secrets.h"))) {
     throw "Missing $($Project.Dir)\include\secrets.h - copy secrets.example.h to secrets.h and fill it in."
+}
+
+# Match ports to physical boards by USB serial (scripts\boards.json) so a firmware never lands on the wrong board.
+$BoardsFile = Join-Path $PSScriptRoot "boards.json"
+if (Test-Path $BoardsFile) {
+    $Boards = Get-Content $BoardsFile -Raw | ConvertFrom-Json
+    $Ports = @{}
+    foreach ($d in (& $Pio device list --json-output | ConvertFrom-Json)) {
+        if ($d.hwid -match "SER=([0-9A-F:]+)") { $Ports[$d.port] = $Matches[1] }
+    }
+    $Mine = $Boards.$Module
+    if ($Port) {
+        $Ser = $Ports[$Port]
+        foreach ($Other in @("aquarium", "jarvis-device")) {
+            if ($Other -ne $Module -and $Ser -and $Ser -eq $Boards.$Other) {
+                throw "$Port is the $Other board (SER=$Ser), not $Module. Run without -Port to pick the right one."
+            }
+        }
+    } elseif ($Mine) {
+        $Found = $Ports.Keys | Where-Object { $Ports[$_] -eq $Mine } | Select-Object -First 1
+        if ($Found) { $Port = $Found; Write-Output "Found the $Module board on $Port" }
+        else { throw "The $Module board (SER=$Mine) is not plugged in. Ports: $(($Ports.Keys | Sort-Object) -join ', ')" }
+    }
 }
 
 $Steps = @()

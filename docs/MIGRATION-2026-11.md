@@ -45,56 +45,25 @@ Repo snapshot from before the change: git commit `738674d`.
 | aquarium-web deployed | `http://192.168.1.7:8080/`, user `admin`. The password was generated on the Pi; read it with `ssh myraspberry@myraspberry grep WEB_PASSWORD ~/hub/aquarium-web/.env`. It reuses the gateway's HA token |
 | PC: `~/.jarvis.env` (copy of `.ai_api.env`), new `~/.venvs/jarvis` (same 35 packages), agent restarted from `modules/jarvis-device/pc/agent`, Startup shortcut "Jarvis agent", old `RaspberryPi/` folder removed | Agent answers on Tailscale :8766 (401 without token, as expected); pytest 190 in the new venv |
 
-## Left to do (in order)
+## Completed after the reflash (2026-11-07, 12:20–12:40)
 
-### 1. You: reflash AquaNode and switch its MQTT user
+| Step | Result |
+| --- | --- |
+| **Incident: firmwares swapped.** The docs used COM5 for aquarium and COM6 for Jarvis as examples, but on this PC it is the other way round, so AquaNode ended up on the Jarvis board and Jarvis on the tank board. For about 4 minutes the tank board ran no AquaNode safety logic (pumps undriven, fan pin toggled by the I2S clock) | AquaNode reflashed to the tank board (COM6). `flash.ps1` now identifies boards by USB serial (`scripts/boards.json`): without `-Port` it finds the right board, and it refuses a port that belongs to the other one |
+| **Bug: broker password for `aquanode_01` had a trailing ``** (piped from Windows Python) | Reset without it; the tank board connects as `aquanode_01` |
+| AquaNode MQTT password in NVS | It had been changed to `aquanode_01` on the web page with a blank password field, which keeps the old one. Set through `/api/network` |
+| Old retained discovery (`hcsr04_2064a4da3bd8`, `hcsr04_4882c0bd9e7c`) cleared | The "Aquarium node" and "HC-SR04 bench" devices, and every `sensor.hc_sr04_bench_*` / `*_2` / `aquarium_node_*` entity, are gone |
+| HA automations recreated with `tools/setup_ha_fan.py` and `setup_ha_alerts.py` (default thresholds, same as before); old `ai_api_*` deleted | `automation.quat_ho_ca_theo_nhiet_do_jarvis`, `automation.canh_bao_ho_ca_jarvis` on `sensor.aquanode_water_temperature` |
+| `esp32_bench` and `env_01` deleted, final ACL installed | Broker users: `aquanode_01`, `aquarium_web`, `jarvis_01`, `ha_01`; no denials |
 
-The board keeps its MQTT user in NVS, so reflashing alone does not change it. Pick one of these:
+## Still open
 
-- **Web page:** open `http://<board IP>/` → Network, set user `aquanode_01` with the password from `modules/aquarium/firmware/include/secrets.h`, save, then reflash:
-
-  ```powershell
-  scripts\flash.cmd aquarium -Port COMx -Monitor
-  ```
-
-- **Factory reset:** reflash, then hold BOOT for 5 s. All settings come back from `secrets.h`, including Wi-Fi and the admin password. Tank settings are lost; they are not set yet anyway.
-
-Expected result: serial shows `mqtt=connected`, and HA gets the device **AquaNode** with `sensor.aquanode_*`.
-
-Also reflash the Jarvis device (`scripts\flash.cmd jarvis-device -Port COMx`). Its behaviour is unchanged; this just builds from the new layout.
-
-### 2. Clean up HA (I can do this after step 1)
-
-```bash
-# on the Pi: clear the old retained discovery (device id hcsr04_2064a4da3bd8), as aquanode_01
-for c in sensor/raw sensor/median sensor/water_temperature sensor/level_mv binary_sensor/overflow \
-         sensor/fan sensor/water_change number/pump_in number/pump_out; do
-  t="homeassistant/${c%%/*}/hcsr04_2064a4da3bd8/${c#*/}/config"
-  docker exec mosquitto-mosquitto-1 mosquitto_pub -u aquanode_01 -P '<pw>' -r -n -t "$t"
-done
-```
-
-Then:
-
-- Recreate the automations against the new sensor: `python tools/setup_ha_fan.py` and `python tools/setup_ha_alerts.py`, run in `hub/jarvis-gateway` on the PC.
-- Delete the old automations: `DELETE /api/config/automation/config/ai_api_aquarium_fan` and `.../ai_api_aquarium_alert`.
-- In HA → Settings → Devices, delete the leftover "Aquarium node" and "HC-SR04 bench" devices and the orphaned `sensor.hc_sr04_bench_*` entities.
-
-### 3. Remove the old broker users
-
-After `aquanode_01` is connected:
-
-```bash
-cd ~/hub/mosquitto
-docker run --rm --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2.0.22 mosquitto_passwd -D /mosquitto/config/passwords esp32_bench
-docker run --rm --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2.0.22 mosquitto_passwd -D /mosquitto/config/passwords env_01
-sudo install -o 1883 -g 1883 -m 600 /tmp/myiot-stage/hub/mosquitto/config/acl config/acl   # the final ACL from the repo
-docker compose kill -s SIGHUP mosquitto
-```
-
-### 4. PC cleanup (optional, once everything works)
-
-Delete `~/.ai_api.env`, `~/.venvs/ai_api` and `%LOCALAPPDATA%\ai_api`.
+1. **Jarvis board (COM5) still runs AquaNode firmware.**
+   - It connects as `aquanode_01` and creates a second "AquaNode" device in HA, with `*.aquanode_*_2` entities.
+   - Its USB port drops during upload, so it needs manual download mode: hold **BOOT**, tap **RST/EN**, release **BOOT**. Then run `scriptslash.cmd jarvis-device`.
+   - After that, clear its discovery (`homeassistant/+/aquanode_8cb54d8fee68/+/config`) and the retained status (`aquarium/v1/tank_01/nodes/aquanode_8cb54d8fee68/status`), and remove the device.
+2. **Overflow probe** reads about 2700 mV against the 1500 mV threshold, so pump IN stays locked. Check the probe and threshold, then set the full level.
+3. **PC cleanup (optional):** delete `~/.ai_api.env`, `~/.venvs/ai_api` and `%LOCALAPPDATA%i_api`.
 
 ## Rollback
 

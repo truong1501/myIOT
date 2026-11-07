@@ -29,8 +29,8 @@ A Vietnamese voice assistant on an ESP32-S3 DevKitC N16R8 with a 240×320 ILI934
 3. Flash:
 
    ```powershell
-   scripts\flash.cmd jarvis-device -Port COM6 -Monitor     # from the repo root
-   # or, in firmware/: pio run -e jarvis -t upload --upload-port COM6
+   scripts\flash.cmd jarvis-device -Monitor     # from the repo root
+   # or, in firmware/: pio run -e jarvis -t upload --upload-port COMx
    ```
 
 Build output goes to `%LOCALAPPDATA%\myIOT\pio\jarvis-device`. The serial monitor accepts these commands:
