@@ -1,133 +1,75 @@
-# Cài MQTT broker trên Raspberry Pi đã chạy Home Assistant Container
+# Mosquitto broker (hub)
 
-Thực hiện trong terminal SSH của **Raspberry Pi**, trừ bước chép file từ PC.
-Project Compose này độc lập với Home Assistant/Tuya. Không chạy `compose down`
-trong thư mục Home Assistant. Mosquitto image ghim `2.0.22`, hỗ trợ Pi ARM theo
-[manifest Docker chính thức](https://github.com/docker-library/official-images/blob/master/library/eclipse-mosquitto).
+`eclipse-mosquitto:2.0.22` in Docker, compose project `mosquitto` (container `mosquitto-mosquitto-1`). The Pi path is `~/hub/mosquitto`.
 
-## 1. Kiểm tra hiện trạng trên Pi
+The broker listens only on `${PI_LAN_IP}:1883`. Anonymous access is off; every client needs a password from the password file, and the [ACL](config/acl) limits what it can publish or subscribe to. Traffic is not encrypted, so keep it on the LAN. Topics and users are listed in [docs/MQTT.md](../../docs/MQTT.md).
 
-```bash
-hostname -I
-docker compose version
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}'
-sudo ss -ltnp 'sport = :1883'
+```
+compose.yaml          image, UID 1883, port, volumes
+config/mosquitto.conf listener 1883, password_file, acl_file, persistence
+config/acl            one block per user, kept in sync with each module.yaml
+config/passwords      ON THE PI ONLY (hashes, gitignored)
+data/                 retained messages / persistence (gitignored)
+.env                  PI_LAN_IP=192.168.1.7
 ```
 
-Ghi IP LAN của Pi (ví dụ `192.168.1.10`) và danh sách container hiện có để đối
-chiếu sau cài đặt. Nên đặt DHCP reservation cho Pi trên router. Nếu port 1883
-đang dùng hoặc đã có broker thì dùng broker hiện tại, không chạy project này
-chồng lên. Nếu báo permission Docker, dùng `sudo docker` trong các lệnh sau.
-Nếu `docker compose version` không có, cần xác định Pi OS để cài Compose plugin
-phù hợp trước khi tiếp tục. Bảo đảm có bản backup cấu hình HA hiện tại.
+## Deploy / update
 
-## 2. Chép thư mục broker từ PC sang Pi
-
-Thay `PI_USER` và `PI_IP` bằng tài khoản SSH/IP thực tế. Chạy trên **PowerShell PC**:
+Run from the repo root on the PC:
 
 ```powershell
-scp -r "C:\Users\nguye\OneDrive\myIOT\aquarium_node\broker" PI_USER@PI_IP:~/aquarium-mqtt
+scp hub\mosquitto\compose.yaml hub\mosquitto\config\mosquitto.conf myraspberry@myraspberry:/tmp/
+scp hub\mosquitto\config\acl myraspberry@myraspberry:/tmp/acl
 ```
 
-Đích `~/aquarium-mqtt` phải là thư mục mới; nếu đã tồn tại, kiểm tra nội dung
-trước khi chép để không ghi đè cấu hình/mật khẩu cũ. Sau đó quay lại terminal Pi:
+Then on the Pi:
 
 ```bash
-cd ~/aquarium-mqtt
-cp -n .env.example .env
-nano .env
+cd ~/hub/mosquitto
+sudo install -o 1883 -g 1883 -m 600 /tmp/acl config/acl
+cp /tmp/compose.yaml .
+docker compose kill -s SIGHUP mosquitto     # reload acl + passwords without dropping clients
+docker compose logs --tail=20 mosquitto
 ```
 
-Sửa `PI_LAN_IP=` thành IP LAN thật của Pi, lưu Ctrl+O → Enter, thoát Ctrl+X.
-Chỉ port 1883 của project mới được publish trên IP đó.
+`config/` and `data/` belong to UID 1883 with mode 700, so use `sudo` to read or replace them.
 
-## 3. Tạo hai tài khoản MQTT
+## Users
 
-Trong `~/aquarium-mqtt` trên Pi:
+Each user gets its own password. `mosquitto_passwd` asks for it twice. Without `-c`, it appends the user and leaves the others untouched.
 
 ```bash
-docker compose pull
-mkdir -p data
-touch config/passwords
-docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2.0.22 mosquitto_passwd /mosquitto/config/passwords esp32_bench
-docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2.0.22 mosquitto_passwd /mosquitto/config/passwords ha_01
-sudo chown 1883:1883 data config/passwords
-sudo chmod 700 data
-sudo chmod 600 config/passwords
-chmod 644 config/mosquitto.conf config/acl
+cd ~/hub/mosquitto
+docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2.0.22 \
+  mosquitto_passwd /mosquitto/config/passwords <user>
+sudo chown 1883:1883 config/passwords && sudo chmod 600 config/passwords
+docker compose kill -s SIGHUP mosquitto
 ```
 
-Mỗi lệnh `mosquitto_passwd` hỏi nhập mật khẩu hai lần; ký tự có thể không hiện
-khi gõ. Dùng hai mật khẩu riêng và lưu lại. File password lưu hash, không đặt
-mật khẩu trong Compose hoặc shell history. Không dùng cờ `-c` vì nó có thể xóa
-tài khoản đã tạo. Nếu file password đã tồn tại và `touch` bị Permission denied,
-đó là cấu hình đã có: kiểm tra hiện trạng, không đổi quyền toàn bộ thư mục khác.
+To delete a user, use `mosquitto_passwd -D /mosquitto/config/passwords <user>` and remove its block from `config/acl`.
 
-`esp32_bench` dành cho ESP32; `ha_01` dành cho Home Assistant. ACL mặc định cho
-`tank_01`; nếu đổi TANK_ID trong firmware, sửa tương ứng trong `config/acl`.
-UID/GID 1883 theo [image Mosquitto chính thức](https://github.com/eclipse-mosquitto/mosquitto/blob/master/docker/generic/README.md).
+| User | Used by | Password stored in |
+| --- | --- | --- |
+| `aquanode_01` | AquaNode | `modules/aquarium/firmware/include/secrets.h` (seed), then the board's NVS (change it on the board's web page → Network) |
+| `aquarium_web` | aquarium dashboard | `~/hub/aquarium-web/.env` |
+| `jarvis_01` | Jarvis device | `modules/jarvis-device/firmware/include/secrets.h` |
+| `ha_01` | Home Assistant | HA → Settings → Devices & services → MQTT |
 
-## 4. Khởi động và kiểm tra
+## Home Assistant integration
+
+In HA, add an **MQTT** integration with broker = the Pi's LAN IP, port `1883`, user `ha_01`. Don't use `localhost`: inside the HA container it means the container itself.
+
+## Checks
 
 ```bash
-docker compose config --quiet
-docker compose up -d
 docker compose ps
-docker compose logs --tail=50 mosquitto
+docker compose logs --since 10m mosquitto | grep -iE "denied|error"
+# an anonymous client must be refused (a non-zero exit is the expected result)
+docker compose exec mosquitto mosquitto_sub -h 127.0.0.1 -t 'aquarium/v1/tank_01/#' -W 3
 ```
 
-Mong đợi broker chạy, không có lỗi đọc passwords/acl hoặc permission data.
-Kiểm tra client không có mật khẩu bị từ chối:
+PubSubClient connect results on the boards:
+- `state=4` / `5`: wrong user, password or ACL.
+- `-2`: TCP failed. Check the IP, the port and that the broker is running.
 
-```bash
-docker compose exec mosquitto mosquitto_sub -h 127.0.0.1 -p 1883 -t 'aquarium/v1/tank_01/#' -W 3
-```
-
-Mong đợi lỗi `not authorised`/`Connection Refused`, không phải kết nối thành công.
-Đây là phép thử có chủ đích, exit code khác 0 là mong đợi. Đối chiếu `docker ps`
-và thử điều khiển đèn/lọc Tuya trong HA để xác nhận dịch vụ cũ vẫn hoạt động.
-
-## 5. Thêm integration trong Home Assistant
-
-Mở **Settings → Devices & services → Add integration → MQTT**:
-
-| Trường | Giá trị |
-| --- | --- |
-| Broker | IP LAN của Raspberry Pi |
-| Port | `1883` |
-| Username | `ha_01` |
-| Password | Mật khẩu vừa đặt cho `ha_01` |
-
-Không điền `localhost` vì nó có thể trỏ vào container HA; không dùng port 8123.
-Nếu Pi có firewall hoặc HA chạy mạng Docker bridge và không kết nối được,
-kiểm tra kết nối từ mạng container đến IP LAN Pi, không mở port ra Internet.
-Không cần sửa YAML hoặc khởi động lại Home Assistant cho cách thêm integration qua UI.
-Tham khảo [MQTT integration chính thức](https://www.home-assistant.io/integrations/mqtt/).
-
-## 6. Điền cấu hình ESP32 trên PC
-
-Mở `aquarium_node/include/secrets.h`:
-
-- WIFI_SSID/WIFI_PASSWORD: mạng Wi-Fi 2,4 GHz mà ESP32 truy cập được Pi.
-- MQTT_HOST: IP Pi, giống `.env`.
-- MQTT_PORT: `1883`.
-- MQTT_USER: `esp32_bench`.
-- MQTT_PASSWORD: mật khẩu dành cho ESP32.
-- TANK_ID: giữ `tank_01` để khớp ACL.
-
-Sau đó build và nạp firmware. Serial cần hiện `MQTT connected`; MQTT Discovery
-sẽ tạo thiết bị **HC-SR04 bench**, hai cảm biến **Distance raw** và **Distance median**.
-Trong HA MQTT integration, thử Listen topic `aquarium/v1/tank_01/telemetry/distance/+`.
-Xem thêm [MQTT.md](../MQTT.md) về payload và cách thử mất mạng/lỗi cảm biến.
-
-Nếu connect báo `state=4/5`, kiểm tra tài khoản/mật khẩu/ACL; `-2` thường là TCP
-không kết nối được, kiểm tra IP, port, firewall và trạng thái broker.
-
-## Hoàn tác
-
-Chỉ trong `~/aquarium-mqtt`, chạy `docker compose stop`. Không xóa thư mục data
-hay passwords; giữ lại để khôi phục. Cách này không dừng Home Assistant.
-TCP 1883 không mã hóa, chỉ dùng LAN tin cậy và không forward port trên router.
-
-Trạng thái: `docker compose config --quiet` **PASS** với IP kiểm thử;
-**chưa triển khai hoặc thử trên Pi thật**.
+To stop the broker, run `docker compose stop`. Keep `data/` and `passwords`.

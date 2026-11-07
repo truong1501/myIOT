@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jarvis Voice Session</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans:wght@400;500;600&family=Noto+Sans+Mono:wght@400;500&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5; --color-paper-2: #ececec; --color-ink: #2d3142; --color-muted: #4f5d75;
+      --color-soft: #7a8399; --color-rule: rgba(45,49,66,0.12); --color-accent: #eb6c36; --color-link: #2e5aa8;
+      --font-sans: 'Geist', 'Noto Sans', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Times New Roman', serif;
+      --font-mono: 'Geist Mono', 'Noto Sans Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); min-height: 100vh; padding: 3rem 1rem; color: var(--color-ink); }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.75rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem; }
+    .subtitle { font-size: 1rem; line-height: 1.55; color: var(--color-muted); max-width: 64ch; }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 1rem; margin-top: 1.5rem; }
+    @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.875rem; border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); } .card-dot.muted { background: var(--color-muted); } .card-dot.coral { background: var(--color-accent); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.3rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.25); font-size: 0.75rem; }
+    code { font-family: var(--font-mono); font-size: 0.92em; }
+    .nav { margin-top: 1.5rem; font-size: 0.875rem; color: var(--color-muted); }
+    .nav a { color: var(--color-link); }
+    .footer { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(45,49,66,0.10); font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; color: var(--color-soft); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <p class="header-eyebrow">Sequence · 2026-11-07</p>
+      <h1>One Jarvis voice session</h1>
+      <p class="subtitle">The device only moves audio. The gateway owns the prompt, the tools and the model session, and calls Home Assistant when the model asks for a tool.</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 704" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="jarvis-voice-session-title jarvis-voice-session-desc">
+        <title id="jarvis-voice-session-title">Jarvis voice session</title>
+        <desc id="jarvis-voice-session-desc">A button click opens an authenticated WebSocket from the Jarvis device to the gateway, which sets up a Gemini Live session, streams audio both ways, runs a Home Assistant tool call when the model asks, and returns the spoken reply to the device.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+          <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#4f5d75" stroke-width="1.2"/></marker>
+          <style>
+            .nm { font: 600 12px 'Geist', 'Noto Sans', sans-serif; fill: #2d3142; }
+            .sb { font: 9px 'Geist Mono', 'Noto Sans Mono', monospace; fill: #4f5d75; }
+            .lb { font: 500 8px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.06em; fill: #4f5d75; }
+            .lk { fill: #2e5aa8; } .ac { fill: #eb6c36; }
+            .tg { font: 7px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.08em; }
+            .gd { font: 8px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.04em; fill: #4f5d75; }
+            .op { font: 8px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.12em; fill: #4f5d75; }
+            .lg { font: 9px 'Geist', 'Noto Sans', sans-serif; fill: #4f5d75; }
+            .lgh { font: 500 9px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.12em; fill: #2d3142; }
+          </style>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Lifelines -->
+        <line x1="120" y1="96" x2="120" y2="608" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/><line x1="360" y1="96" x2="360" y2="608" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/><line x1="620" y1="96" x2="620" y2="608" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/><line x1="880" y1="96" x2="880" y2="608" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/><line x1="1140" y1="96" x2="1140" y2="608" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+
+        <!-- opt fragment: tool call -->
+        <rect x="596" y="312" width="568" height="164" rx="4" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <rect x="596" y="312" width="40" height="16" rx="2" fill="#f5f5f5" stroke="rgba(45,49,66,0.22)" stroke-width="1"/>
+        <text x="616" y="324" class="op" text-anchor="middle">OPT</text>
+        <text x="648" y="324" class="gd">[model needs a tool, e.g. control_device]</text>
+
+        <!-- Activation bars -->
+        <rect x="356" y="136" width="8" height="456" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="616" y="172" width="8" height="384" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="876" y="208" width="8" height="312" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="1136" y="380" width="8" height="52" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+
+        <!-- Messages -->
+        <line x1="124" y1="144" x2="356" y2="144" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="364" y1="180" x2="616" y2="180" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="624" y1="216" x2="876" y2="216" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="364" y1="252" x2="616" y2="252" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-open)"/>
+        <line x1="624" y1="288" x2="876" y2="288" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-open)"/>
+        <line x1="876" y1="352" x2="624" y2="352" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <line x1="624" y1="388" x2="1136" y2="388" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="1136" y1="424" x2="624" y2="424" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <line x1="624" y1="460" x2="876" y2="460" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="876" y1="512" x2="624" y2="512" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <line x1="616" y1="548" x2="364" y2="548" stroke="#eb6c36" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <line x1="356" y1="584" x2="124" y2="584" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-open)"/>
+
+        <!-- Message labels -->
+        <rect x="204" y="126" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="240" y="135" class="lb" text-anchor="middle">CLICK BUTTON</text>
+        <rect x="436" y="162" width="108" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="490" y="171" class="lb lk" text-anchor="middle">WS / · BEARER TOKEN</text>
+        <rect x="690" y="198" width="120" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="750" y="207" class="lb lk" text-anchor="middle">SETUP: PROMPT + TOOLS</text>
+        <rect x="444" y="234" width="92" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="490" y="243" class="lb" text-anchor="middle">MIC PCM16 24 KHZ</text>
+        <rect x="710" y="270" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="750" y="279" class="lb" text-anchor="middle">REALTIME AUDIO</text>
+        <rect x="722" y="334" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="750" y="343" class="lb" text-anchor="middle">TOOL CALL</text>
+        <rect x="974" y="370" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1010" y="379" class="lb lk" text-anchor="middle">POST TURN_ON</text>
+        <rect x="976" y="406" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1010" y="415" class="lb" text-anchor="middle">200 · STATE</text>
+        <rect x="716" y="442" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="750" y="451" class="lb" text-anchor="middle">TOOL RESULT</text>
+        <rect x="716" y="494" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="750" y="503" class="lb" text-anchor="middle">VOICE REPLY</text>
+        <rect x="438" y="530" width="104" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="490" y="539" class="lb ac" text-anchor="middle">AUDIO + TRANSCRIPT</text>
+        <rect x="218" y="566" width="44" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="240" y="575" class="lb" text-anchor="middle">SPEAKER</text>
+
+        <!-- Actors -->
+        <rect x="30" y="40" width="180" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="30" y="40" width="180" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <rect x="38" y="46" width="28" height="12" rx="2" fill="transparent" stroke="#7a8399" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="52" y="55" class="tg" fill="#7a8399" text-anchor="middle">USER</text>
+        <text x="120" y="72" class="nm" text-anchor="middle">User</text>
+        <text x="120" y="86" class="sb" text-anchor="middle">voice · button</text>
+        <rect x="270" y="40" width="180" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="270" y="40" width="180" height="56" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="278" y="46" width="33" height="12" rx="2" fill="transparent" stroke="#4f5d75" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="294" y="55" class="tg" fill="#4f5d75" text-anchor="middle">ESP32</text>
+        <text x="360" y="72" class="nm" text-anchor="middle">Jarvis device</text>
+        <text x="360" y="86" class="sb" text-anchor="middle">mic · speaker · screen</text>
+        <rect x="530" y="40" width="180" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="530" y="40" width="180" height="56" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1"/>
+        <rect x="538" y="46" width="23" height="12" rx="2" fill="transparent" stroke="#eb6c36" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="549" y="55" class="tg" fill="#eb6c36" text-anchor="middle">HUB</text>
+        <text x="620" y="72" class="nm" text-anchor="middle">Jarvis gateway</text>
+        <text x="620" y="86" class="sb" text-anchor="middle">:8765 · tools.py</text>
+        <rect x="790" y="40" width="180" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="790" y="40" width="180" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <rect x="798" y="46" width="33" height="12" rx="2" fill="transparent" stroke="#7a8399" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="814" y="55" class="tg" fill="#7a8399" text-anchor="middle">CLOUD</text>
+        <text x="880" y="72" class="nm" text-anchor="middle">Gemini Live</text>
+        <text x="880" y="86" class="sb" text-anchor="middle">realtime voice model</text>
+        <rect x="1050" y="40" width="180" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="1050" y="40" width="180" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="1058" y="46" width="23" height="12" rx="2" fill="transparent" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="1069" y="55" class="tg" fill="#2d3142" text-anchor="middle">HUB</text>
+        <text x="1140" y="72" class="nm" text-anchor="middle">Home Assistant</text>
+        <text x="1140" y="86" class="sb" text-anchor="middle">:8123 · REST API</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="632" x2="1240" y2="632" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <text x="40" y="656" class="lgh">LEGEND</text>
+        <line x1="40" y1="677" x2="64" y2="677" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="72" y="681" class="lg">HTTP / WebSocket call</text>
+        <line x1="200" y1="677" x2="224" y2="677" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="232" y="681" class="lg">Call</text>
+        <line x1="288" y1="677" x2="312" y2="677" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="320" y="681" class="lg">Return</text>
+        <line x1="388" y1="677" x2="412" y2="677" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-open)"/>
+        <text x="420" y="681" class="lg">Audio stream (async)</text>
+        <line x1="548" y1="677" x2="572" y2="677" stroke="#eb6c36" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="580" y="681" class="lg">Answer reaches the user (focal)</text>
+        <rect x="764" y="672" width="8" height="10" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <text x="780" y="681" class="lg">Active</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header"><span class="card-dot coral"></span><h3>Session</h3></div>
+        <ul>
+          <li>Prompt = <code>instructions</code> + <code>profile</code> + memories + <code>learned_profile.md</code> + device allowlist.</li>
+          <li>Events to the device: <code>state</code>, <code>transcript</code>, <code>emotion</code>, <code>clear</code>, <code>mode</code>, <code>turn_done</code>, <code>end_session</code>.</li>
+          <li>Ends on <code>end_session</code>, a second click or 5 min idle; then <code>learning.py</code> updates the profile.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-dot ink"></span><h3>Tools</h3></div>
+        <ul>
+          <li>Home Assistant: devices on the allowlist only; <code>critical</code> devices need a spoken yes.</li>
+          <li>Also weather, gold, todo, calendar, notes, memory, music via the PC agent, web search.</li>
+          <li>Timers live in the session today; alarms move to the device (Round 2).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-dot muted"></span><h3>Panel link</h3></div>
+        <ul>
+          <li><code>/panel</code> is a second socket with no model session, so it costs nothing.</li>
+          <li>It feeds device states, today's list and the water-level delta to the screen.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="nav">See also: <a href="system-overview.html">System overview</a> · <a href="../../modules/jarvis-device/docs/jarvis.md">jarvis.md</a></p>
+
+    <div class="footer"><span>myIOT · Jarvis voice session</span><span>2026-11-07</span></div>
+  </div>
+</body>
+</html>

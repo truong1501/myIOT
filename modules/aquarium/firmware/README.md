@@ -39,7 +39,7 @@ Hardware notes:
 2. **Full level:** you set the sensor-to-surface distance of a full tank. Filling never goes past it, and an automatic fill is refused until it is set.
 3. **Phase time limit:** each pump phase stops after `max_phase_s` (default 600 s), and a water change stops if the ultrasonic signal is lost for more than 5 s.
 4. **Fan failsafe:** if the temperature reading is older than 10 s, the fan runs at 100 %.
-5. **On boot:** every pump is off and the fan is in auto mode. If you saved a fixed fan duty, it comes back after boot.
+5. **On boot:** every pump is off. The fan follows its saved mode: auto, or a fixed duty if you saved one.
 
 ## Water change
 

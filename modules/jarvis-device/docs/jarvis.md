@@ -1,0 +1,96 @@
+# Jarvis: how it works
+
+Jarvis is a Vietnamese voice assistant. It has three parts:
+
+- the **device** (ESP32-S3 with screen, mic, speaker, button, PIR and DHT22);
+- the **gateway** (Python on the hub);
+- a realtime **voice model**: Gemini Live by default, or OpenAI Realtime.
+
+The device only moves audio and draws screens. All the intelligence and every tool live in the gateway.
+
+Sequence diagram: [../../../docs/diagrams/jarvis-voice-session.html](../../../docs/diagrams/jarvis-voice-session.html).
+
+## Device modes (`firmware/src/main.cpp`)
+
+| Mode | Shows | Entered by | Leaves |
+| --- | --- | --- | --- |
+| `SLEEP` | screen off | idle | PIR motion → `WORKING` |
+| `WORKING` | big clock (`clockface.cpp`) + water alert | PIR, or end of a session | click → `ASSISTANT` |
+| `ASSISTANT` | face animation + transcript | single click | click again, `end_session`, or 5 min idle (`IDLE_CLOSE_MS`) |
+| `AQUARIUM` | device switches + water temperature / level delta | double click, or `show_aquarium_screen` tool | 5 min without touch |
+
+The device runs four FreeRTOS tasks, pinned to cores:
+
+- `micTask` (I2S RX): mic samples go into `micRing` in PSRAM.
+- `speakerTask` (I2S TX): plays `speakerRing`. The mic stays muted for 300 ms after playback, to skip room echo.
+- `netTask`: Wi-Fi and the two WebSockets.
+- `mqttTask`: the DHT22 room sensor and HA discovery.
+
+`loop()` polls the button, touch, PIR, modes and screen.
+
+## Voice session (`/`)
+
+1. A click opens `ws://<GATEWAY_HOST>:8765/` with the header `Authorization: Bearer <GATEWAY_TOKEN>`. The token is compiled in from `~/.jarvis.env`.
+2. The gateway checks the token (`hmac.compare_digest`). It builds the system prompt from:
+   - `instructions` and `profile`;
+   - the stored memories;
+   - `learned_profile.md`;
+   - today's date;
+   - the device allowlist.
+
+   Then it opens the model session through `gemini_live.run_session` (or `Bridge` for OpenAI).
+3. The device sends a greeting text, then streams **PCM16 mono 24 kHz**. The model's audio comes back the same way.
+4. JSON events from the gateway drive the screen:
+   - `state` (listening / thinking / speaking);
+   - `transcript`;
+   - `emotion`, which comes from `emotions.py` keywords or from the `set_face` tool;
+   - `clear` (barge-in);
+   - `mode` (for example `aquarium`);
+   - `turn_done {timers}`;
+   - `end_session`;
+   - `error`.
+5. **Tools** run in the gateway while the model waits (`run_tools`). The results go back into the model, which then speaks.
+6. The session ends on `end_session`, a second click, or 5 minutes idle. After it closes, `learning.py` asks the big model to update `data/learned_profile.md` from the session.
+
+### Tools (`gateway/tools.py`)
+
+| Group | Tools |
+| --- | --- |
+| Home Assistant | `control_device` (allowlist only; turning off a `critical` device needs a spoken confirmation), `get_device_state`, `run_scene` |
+| Info | `get_time`, `get_weather` (Open-Meteo), `get_gold_price` (vang.today), `web_search` (OpenAI Responses), `ask_big_model` (Gemini Flash, 20 calls a day) |
+| Personal | `remember` / `list_memories` / `forget` (`data/memory.json`), `manage_notes` (`kind=aquarium` is the aquarium journal), `manage_todo` (HA todo or Microsoft To Do), `manage_calendar` (HA Google Calendar), `morning_brief` |
+| Device | `set_face`, `show_aquarium_screen`, `set_timer` (at most 5; up to 24 h), `end_session` |
+| PC | `control_music` (yt-dlp search, then the PC agent plays it), `control_pc` (lock, open an allowlisted app) |
+
+> **Timers live inside the model session.** `set_timer` is an asyncio task. Closing the session cancels it, so the device warns before closing while a timer is active. That is why the alarm design moves alarms to the device: [docs/design/alarm.md](../../../docs/design/alarm.md).
+
+## Panel link (`/panel`)
+
+`/panel` is a second WebSocket that **never opens a model session**, so it costs nothing. The device keeps it open in `WORKING` and `AQUARIUM`:
+
+| Device → gateway | Gateway → device |
+| --- | --- |
+| `get` (every 5 s in `AQUARIUM`) | `panel {devices, system, water, level delta}` |
+| `today` | `today {items, more}` (todo and calendar for today) |
+| `set {entity_id, action}` | `set_result` (critical devices need a second tap) |
+| `presence` / `away` | (no reply) the presence light turns on between `start` and `end` |
+
+`DailyLevel` takes the median of `water_level_sensor` (`sensor.aquanode_distance_median`) for yesterday and for today from the HA history, and the screen shows the difference as the water-level change.
+
+## Room sensor (MQTT)
+
+`mqttTask` publishes the DHT22 temperature and humidity every 60 s to `aquarium/v1/tank_01/telemetry/room_environment` as `jarvis_01`. It also publishes HA discovery entries, which create `sensor.jarvis_room_temperature` and `sensor.jarvis_room_humidity`. The device skips this task when `MQTT_PASSWORD` is empty.
+
+## Other clients
+
+- **PC client** (`pc/client/pc_client.py`): the same `/` protocol, using the PC mic and speakers. With `--wake` it waits for "Hey Jarvis" (openwakeword). It does not support timers.
+- **Xiaozhi** (`gateway/mcp_bridge.py`): an MCP server on the Xiaozhi cloud with a reduced tool set (`control_device`, `get_device_state`, `get_gold_price`, `get_weather`, `web_search`).
+
+## Failure behaviour
+
+| Failure | Effect |
+| --- | --- |
+| Gateway or Pi down | Clicking shows a connection error, and the clock keeps working. The panel retries every 5 s |
+| Internet down | The gateway can't reach Gemini/OpenAI, so the session fails. HA tools still work if the session were up |
+| HA down | Device tools return errors, and the model says so |
+| Broker down | Only the room sensor stops; the device keeps retrying every 10 s |
