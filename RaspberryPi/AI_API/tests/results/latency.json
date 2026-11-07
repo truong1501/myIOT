@@ -1,0 +1,95 @@
+{
+  "tts_warm": [
+    0.9610489000042435,
+    1.7813935999947716,
+    1.2403027000036673,
+    0.8175037999972119,
+    0.7841448999970453
+  ],
+  "tts_cold": [
+    0.9241871999984141,
+    1.315923300004215,
+    0.936168499996711,
+    0.8936409000016283,
+    0.9279630999953952
+  ],
+  "stt": [
+    1.0529359666722398,
+    1.2165612000058172,
+    1.179347533337733,
+    1.155752766667904,
+    1.0116933333352982
+  ],
+  "llm": {
+    "openai/gpt-5.4-mini": {
+      "first_token": [
+        1.8215568000014173,
+        0.6878463999964879,
+        0.6794151999929454,
+        0.679024400000344,
+        0.6718967999986489
+      ],
+      "first_sentence": [
+        2.0314355000009527,
+        0.7798409000024549,
+        0.8809151999957976,
+        0.8735226999997394,
+        0.884739900000568
+      ],
+      "errors": [],
+      "replies": [
+        "Nước hồ cá bị đục thường do thức ăn thừa, phân cá, hoặc vi sinh trong hồ chưa ổn định. Cũng có thể do lọc yếu, thay nước quá ít hoặc khuấy nền làm cặn bay lên.",
+        "Cá bảy màu thích hợp nhất ở khoảng 24–28°C. Nhiệt độ ổn định trong khoảng này sẽ giúp cá khỏe và sinh sản tốt.",
+        "Thường nên thay khoảng 20–30% nước mỗi 1 tuần một lần. Nếu hồ ít cá và có lọc tốt thì có thể giãn ra 2 tuần, nhưng nên theo dõi độ trong và mùi nước.",
+        "Wi‑Fi là công nghệ cho phép thiết bị kết nối Internet hoặc mạng nội bộ không cần dây cáp. Nó dùng sóng vô tuyến để truyền dữ liệu giữa router và điện thoại, máy tính, TV.",
+        "Đại dương tạo ra hơn một nửa lượng oxy trên Trái Đất, chủ yếu nhờ các sinh vật phù du. Ngoài ra, phần lớn đại dương vẫn chưa được con người khám phá hết."
+      ]
+    },
+    "openai/gpt-5.4-nano": {
+      "first_token": [
+        0.6448674000057508,
+        0.5543837000004714,
+        0.5910953999991762,
+        0.6196737000063877,
+        0.5593628000060562
+      ],
+      "first_sentence": [
+        0.9032837000049767,
+        0.7645416000013938,
+        0.759432700004254,
+        0.7792413999995915,
+        0.7519685000006575
+      ],
+      "errors": [],
+      "replies": [
+        "Nước hồ cá bị đục thường do tảo nở nhanh, cặn hữu cơ/ thức ăn thừa phân hủy hoặc lọc kém làm vi khuẩn và bụi lơ lửng tăng. Ngoài ra cũng có thể do khởi hồ mới chưa ổn định, sỏi/cát mới bị khuấy hoặc thay nước sai cách gây sốc.",
+        "Cá bảy màu (guppy) thích nước trong khoảng 24–28°C, tốt nhất khoảng 26–27°C. Tránh để dưới 20°C hoặc trên 30°C lâu vì dễ stress và giảm sức khỏe.",
+        "Tùy kích thước hồ và mức lọc, nhưng thường nên thay khoảng 20–30% nước mỗi 1–2 tuần. Nếu hồ nhỏ, nuôi nhiều cá hoặc lọc yếu thì có thể thay mỗi tuần, còn hồ lớn và lọc tốt có thể 2–4 tuần/lần.",
+        "Wi‑Fi là công nghệ không dây cho phép các thiết bị kết nối Internet hoặc trao đổi dữ liệu với nhau thông qua sóng radio. Nó cần có bộ phát (router) để phát tín hiệu và thiết bị của bạn kết nối vào mạng đó.",
+        "Đại dương có một “đường rãnh” dài nhất thế giới: rãnh Mariana, sâu tới khoảng 11 km và áp suất ở đó lớn đến mức nhiều sinh vật chỉ sống nhờ sự thích nghi đặc biệt. Ngoài ra, phần lớn đáy đại dương vẫn chưa được con người khám phá hoàn toàn."
+      ]
+    }
+  },
+  "samples": [
+    {
+      "said": "Tại sao nước hồ cá lại bị đục?",
+      "heard": "Tại sao nước hồ cá lại bị đục?"
+    },
+    {
+      "said": "Nhiệt độ bao nhiêu là phù hợp cho cá bảy màu?",
+      "heard": "Nhiệt độ bao nhiêu là phù hợp cho cá bảy màu?"
+    },
+    {
+      "said": "Bao lâu thì nên thay nước cho hồ cá một lần?",
+      "heard": "Bao lâu thì nên thay nước cho hồ cá một lần?"
+    },
+    {
+      "said": "Hãy giải thích ngắn gọn Wi-Fi là gì.",
+      "heard": "Hãy giải thích ngắn gọn Wi-Fi là gì?"
+    },
+    {
+      "said": "Kể cho tôi một sự thật thú vị về đại dương.",
+      "heard": "Kể cho tôi một sự thật thú vị về đại dương."
+    }
+  ]
+}

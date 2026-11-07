@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AquaNode Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans:wght@400;500;600&family=Noto+Sans+Mono:wght@400;500&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5; --color-paper-2: #ececec; --color-ink: #2d3142; --color-muted: #4f5d75;
+      --color-soft: #7a8399; --color-rule: rgba(45,49,66,0.12); --color-accent: #eb6c36; --color-link: #2e5aa8;
+      --font-sans: 'Geist', 'Noto Sans', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Times New Roman', serif;
+      --font-mono: 'Geist Mono', 'Noto Sans Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); min-height: 100vh; padding: 3rem 1rem; color: var(--color-ink); }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.75rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem; }
+    .subtitle { font-size: 1rem; line-height: 1.55; color: var(--color-muted); max-width: 64ch; }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 1rem; margin-top: 1.5rem; }
+    @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.875rem; border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); } .card-dot.muted { background: var(--color-muted); } .card-dot.coral { background: var(--color-accent); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.3rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.25); font-size: 0.75rem; }
+    code { font-family: var(--font-mono); font-size: 0.92em; }
+    .nav { margin-top: 1.5rem; font-size: 0.875rem; color: var(--color-muted); }
+    .nav a { color: var(--color-link); }
+    .footer { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(45,49,66,0.10); font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; color: var(--color-soft); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <p class="header-eyebrow">Kiến trúc · 2026-11-06</p>
+      <h1>AquaNode: điều khiển hồ cá</h1>
+      <p class="subtitle">ESP32-S3 đọc cảm biến, lái bơm và quạt, rồi nói chuyện với Raspberry Pi qua MQTT. Web trên Pi lên lịch đèn Tuya thông qua Home Assistant.</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 672" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
+        <title id="architecture-title">Kiến trúc hệ thống AquaNode</title>
+        <desc id="architecture-desc">Cảm biến đi vào ESP32 AquaNode, ESP32 lái ba kênh D4184 và trao đổi MQTT với Mosquitto trên Raspberry Pi, nơi web hồ cá và Home Assistant điều khiển đèn Tuya.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-both" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto-start-reverse"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+          <style>
+            .nm { font: 600 12px 'Geist', 'Noto Sans', sans-serif; fill: #2d3142; }
+            .sb { font: 9px 'Geist Mono', 'Noto Sans Mono', monospace; fill: #4f5d75; }
+            .lb { font: 500 8px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.06em; fill: #4f5d75; }
+            .lk { fill: #2e5aa8; }
+            .tg { font: 7px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.08em; }
+            .zl { font: 7px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.14em; fill: rgba(45,49,66,0.50); }
+            .lg { font: 9px 'Geist', 'Noto Sans', sans-serif; fill: #4f5d75; }
+            .lgh { font: 500 9px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.12em; fill: #2d3142; }
+            .co { font: italic 15px 'Instrument Serif', 'Noto Serif', serif; fill: #4f5d75; }
+          </style>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Zones -->
+        <rect x="32" y="168" width="496" height="400" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="44" y="172" width="196" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="142" y="181" class="zl" text-anchor="middle">HỒ CÁ · YOLO UNO ESP32-S3</text>
+        <rect x="600" y="168" width="472" height="400" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="612" y="172" width="200" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="712" y="181" class="zl" text-anchor="middle">RASPBERRY PI · 192.168.1.7</text>
+
+        <!-- Arrows (before boxes) -->
+        <line x1="224" y1="284" x2="304" y2="284" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="400" y1="336" x2="400" y2="440" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="496" y1="284" x2="632" y2="284" stroke="#4f5d75" stroke-width="1.2" marker-start="url(#arrow-both)" marker-end="url(#arrow-both)"/>
+        <line x1="800" y1="284" x2="880" y2="284" stroke="#4f5d75" stroke-width="1.2" marker-start="url(#arrow-both)" marker-end="url(#arrow-both)"/>
+        <path d="M 716,336 V 484 Q 716,492 724,492 H 880" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-start="url(#arrow-both)" marker-end="url(#arrow-both)"/>
+        <line x1="964" y1="336" x2="964" y2="440" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="1048" y1="492" x2="1112" y2="492" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="964" y1="120" x2="964" y2="232" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <path d="M 880,84 H 408 Q 400,84 400,92 V 232" fill="none" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+
+        <!-- Arrow labels -->
+        <rect x="248" y="264" width="32" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="264" y="273" class="lb" text-anchor="middle">ĐỌC</text>
+        <rect x="410" y="382" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="440" y="391" class="lb" text-anchor="middle">PWM 1 KHZ</text>
+        <rect x="532" y="264" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="564" y="273" class="lb" text-anchor="middle">STATE / SET</text>
+        <rect x="808" y="264" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="840" y="273" class="lb" text-anchor="middle">STATE / SET</text>
+        <rect x="766" y="472" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="798" y="481" class="lb" text-anchor="middle">STATE / SET</text>
+        <rect x="974" y="382" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1000" y="391" class="lb lk" text-anchor="middle">REST API</text>
+        <rect x="1052" y="472" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1080" y="481" class="lb lk" text-anchor="middle">BẬT / TẮT</text>
+        <rect x="974" y="160" width="60" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1004" y="169" class="lb lk" text-anchor="middle">HTTP :8080</text>
+        <rect x="604" y="64" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="648" y="73" class="lb lk" text-anchor="middle">HTTP :80 · AP</text>
+
+        <!-- Sensors (hardware) -->
+        <rect x="56" y="232" width="168" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="56" y="232" width="168" height="104" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="64" y="238" width="20" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="74" y="247" class="tg" fill="#4f5d75" text-anchor="middle">IN</text>
+        <text x="140" y="272" class="nm" text-anchor="middle">Cảm biến</text>
+        <text x="140" y="290" class="sb" text-anchor="middle">DS18B20 · GPIO5</text>
+        <text x="140" y="304" class="sb" text-anchor="middle">HY-SRF05 · GPIO6/7</text>
+        <text x="140" y="318" class="sb" text-anchor="middle">Đầu dò tràn · GPIO8</text>
+
+        <!-- AquaNode ESP32 (focal) -->
+        <rect x="304" y="232" width="192" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="304" y="232" width="192" height="104" rx="6" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1"/>
+        <rect x="312" y="238" width="24" height="12" rx="2" fill="transparent" stroke="rgba(235,108,54,0.50)" stroke-width="0.8"/>
+        <text x="324" y="247" class="tg" fill="#eb6c36" text-anchor="middle">MCU</text>
+        <text x="400" y="272" class="nm" text-anchor="middle">AquaNode</text>
+        <text x="400" y="290" class="sb" text-anchor="middle">ESP32-S3 · khoá an toàn</text>
+        <text x="400" y="304" class="sb" text-anchor="middle">web :80 · AP cấu hình</text>
+        <text x="400" y="318" class="sb" text-anchor="middle">NVS · cài đặt hồ</text>
+
+        <!-- Actuators (hardware) -->
+        <rect x="304" y="440" width="192" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="304" y="440" width="192" height="104" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="312" y="446" width="24" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="324" y="455" class="tg" fill="#4f5d75" text-anchor="middle">OUT</text>
+        <text x="400" y="480" class="nm" text-anchor="middle">D4184 × 3</text>
+        <text x="400" y="498" class="sb" text-anchor="middle">Bơm vào · GPIO1</text>
+        <text x="400" y="512" class="sb" text-anchor="middle">Bơm ra · GPIO2</text>
+        <text x="400" y="526" class="sb" text-anchor="middle">Quạt 12 V · GPIO4</text>
+
+        <!-- Callout -->
+        <text x="56" y="476" class="co">Khoá an toàn chạy</text>
+        <text x="56" y="494" class="co">ngay trên ESP32: vẫn</text>
+        <text x="56" y="512" class="co">đúng khi mất WiFi / Pi.</text>
+
+        <!-- Mosquitto -->
+        <rect x="632" y="232" width="168" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="632" y="232" width="168" height="104" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="640" y="238" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="654" y="247" class="tg" fill="#2d3142" text-anchor="middle">MQTT</text>
+        <text x="716" y="272" class="nm" text-anchor="middle">Mosquitto</text>
+        <text x="716" y="290" class="sb" text-anchor="middle">TCP :1883</text>
+        <text x="716" y="304" class="sb" text-anchor="middle">user + ACL</text>
+        <text x="716" y="318" class="sb" text-anchor="middle">LWT online/offline</text>
+
+        <!-- Pi web -->
+        <rect x="880" y="232" width="168" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="880" y="232" width="168" height="104" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="888" y="238" width="24" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="900" y="247" class="tg" fill="#2d3142" text-anchor="middle">WEB</text>
+        <text x="964" y="272" class="nm" text-anchor="middle">Web hồ cá</text>
+        <text x="964" y="290" class="sb" text-anchor="middle">Flask :8080 · Docker</text>
+        <text x="964" y="304" class="sb" text-anchor="middle">lịch đèn</text>
+        <text x="964" y="318" class="sb" text-anchor="middle">thay nước · cài đặt</text>
+
+        <!-- Home Assistant -->
+        <rect x="880" y="440" width="168" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="880" y="440" width="168" height="104" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="888" y="446" width="20" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="898" y="455" class="tg" fill="#2d3142" text-anchor="middle">HA</text>
+        <text x="964" y="480" class="nm" text-anchor="middle">Home Assistant</text>
+        <text x="964" y="498" class="sb" text-anchor="middle">:8123</text>
+        <text x="964" y="512" class="sb" text-anchor="middle">MQTT Discovery</text>
+        <text x="964" y="526" class="sb" text-anchor="middle">tích hợp Tuya</text>
+
+        <!-- Tuya light (external) -->
+        <rect x="1112" y="440" width="144" height="104" rx="6" fill="#f5f5f5"/>
+        <rect x="1112" y="440" width="144" height="104" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <rect x="1120" y="446" width="24" height="12" rx="2" fill="transparent" stroke="rgba(122,131,153,0.40)" stroke-width="0.8"/>
+        <text x="1132" y="455" class="tg" fill="#7a8399" text-anchor="middle">EXT</text>
+        <text x="1184" y="480" class="nm" text-anchor="middle">Đèn hồ</text>
+        <text x="1184" y="498" class="sb" text-anchor="middle">Tuya</text>
+        <text x="1184" y="512" class="sb" text-anchor="middle">light.* / switch.*</text>
+
+        <!-- User (external) -->
+        <rect x="880" y="48" width="168" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="880" y="48" width="168" height="72" rx="6" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <rect x="888" y="54" width="24" height="12" rx="2" fill="transparent" stroke="rgba(122,131,153,0.40)" stroke-width="0.8"/>
+        <text x="900" y="63" class="tg" fill="#7a8399" text-anchor="middle">EXT</text>
+        <text x="964" y="88" class="nm" text-anchor="middle">Người dùng</text>
+        <text x="964" y="104" class="sb" text-anchor="middle">trình duyệt · điện thoại</text>
+
+        <!-- Legend strip -->
+        <line x1="32" y1="596" x2="1248" y2="596" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <text x="32" y="620" class="lgh">CHÚ THÍCH</text>
+        <rect x="32" y="636" width="14" height="10" rx="2" fill="rgba(235,108,54,0.08)" stroke="#eb6c36" stroke-width="1"/>
+        <text x="52" y="645" class="lg">Bộ điều khiển (trọng tâm)</text>
+        <rect x="200" y="636" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="220" y="645" class="lg">Phần cứng</text>
+        <rect x="308" y="636" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="328" y="645" class="lg">Dịch vụ trên Pi</text>
+        <rect x="440" y="636" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#7a8399" stroke-width="1"/>
+        <text x="460" y="645" class="lg">Bên ngoài</text>
+        <line x1="552" y1="641" x2="576" y2="641" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="584" y="645" class="lg">Tín hiệu / PWM</text>
+        <line x1="700" y1="641" x2="724" y2="641" stroke="#4f5d75" stroke-width="1.2" marker-start="url(#arrow-both)" marker-end="url(#arrow-both)"/>
+        <text x="732" y="645" class="lg">MQTT hai chiều</text>
+        <line x1="852" y1="641" x2="876" y2="641" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="884" y="645" class="lg">HTTP / API</text>
+        <line x1="984" y1="641" x2="1008" y2="641" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <text x="1016" y="645" class="lg">Cấu hình ban đầu (AP)</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header"><span class="card-dot coral"></span><h3>AquaNode (ESP32-S3)</h3></div>
+        <ul>
+          <li>Đo khoảng cách mỗi 0,5 s (trung vị 5 mẫu), nhiệt độ mỗi 2 s, đầu dò tràn mỗi 1 s.</li>
+          <li>Ngắt bơm vào khi tràn; không bơm quá mức đầy; giới hạn thời gian mỗi pha.</li>
+          <li>Quạt tự động theo nhiệt độ; mất cảm biến thì chạy 100%.</li>
+          <li>Mất WiFi 20 s → phát AP <code>AquaNode-XXXX</code> + captive portal.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-dot ink"></span><h3>Raspberry Pi</h3></div>
+        <ul>
+          <li>Mosquitto: một user cho mỗi client (<code>esp32_bench</code>, <code>ha_01</code>, <code>web_01</code>) và ACL theo topic.</li>
+          <li>Web hồ cá gửi lệnh <code>set/*</code> và chờ node trả <code>state.cmd</code> (≤ 4 s).</li>
+          <li>Lịch đèn bật/tắt theo mốc giờ qua REST API của Home Assistant.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-dot muted"></span><h3>Mạng &amp; bảo mật</h3></div>
+        <ul>
+          <li>Chỉ dùng trong LAN: MQTT 1883 và HTTP không mã hoá.</li>
+          <li>Web ESP32 và web Pi đều cần đăng nhập Basic auth (<code>admin</code>).</li>
+          <li>Mật khẩu không bao giờ được trả về qua API.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="nav">Xem thêm: <a href="water-change-state.html">Máy trạng thái thay nước</a> · <a href="fan-curve.html">Đường cong quạt</a> · <a href="mqtt-command-sequence.html">Luồng lệnh MQTT</a></p>
+
+    <div class="footer">
+      <span>AquaNode · Tổng quan kiến trúc</span>
+      <span>2026-11-06</span>
+    </div>
+  </div>
+</body>
+</html>

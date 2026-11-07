@@ -1,0 +1,11 @@
+name: aquarium-mqtt
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    user: "1883:1883"
+    restart: unless-stopped
+    ports:
+      - "${PI_LAN_IP:?Set PI_LAN_IP in .env}:1883:1883"
+    volumes:
+      - ./config:/mosquitto/config:ro
+      - ./data:/mosquitto/data

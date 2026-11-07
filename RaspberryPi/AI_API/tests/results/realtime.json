@@ -1,0 +1,271 @@
+{
+  "gpt-realtime-2.1-mini": [
+    {
+      "connect": 0.8770748000024469,
+      "vad": 0.7754311666682865,
+      "first_audio": 1.5253463666701377,
+      "transcript": "Nước lọc bị đục có thể vì có cặn khoáng hoặc kiềm bám trong nước, hoặc vòi nước của bạn bị lắng cặn. Bạn thử lọc lại bằng bộ lọc chất lượng tốt hoặc kiểm tra nguồn nước xem sao nhé.",
+      "usage": {
+        "total_tokens": 450,
+        "input_tokens": 100,
+        "output_tokens": 350,
+        "input_token_details": {
+          "text_tokens": 73,
+          "audio_tokens": 27,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 138,
+          "audio_tokens": 212,
+          "reasoning_tokens": 62
+        }
+      }
+    },
+    {
+      "connect": 0.9334502999990946,
+      "vad": 0.7961363999961759,
+      "first_audio": 1.4783750999954646,
+      "transcript": "Nhiệt độ khoảng 24 đến 27 độ C là phù hợp cho cá bảy màu. Tránh nhiệt độ quá thấp hoặc quá cao để cá giữ sức khỏe tốt nhé.",
+      "usage": {
+        "total_tokens": 356,
+        "input_tokens": 106,
+        "output_tokens": 250,
+        "input_token_details": {
+          "text_tokens": 73,
+          "audio_tokens": 33,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 94,
+          "audio_tokens": 156,
+          "reasoning_tokens": 38
+        }
+      }
+    },
+    {
+      "connect": 0.9396558999942499,
+      "vad": 0.7369205333286857,
+      "first_audio": 1.392357433329181,
+      "transcript": "Thường thì mỗi lần nên thay nước khoảng một phần ba tổng nước trong hồ, và tùy thuộc vào kích thước, số cá và độ bám bẩn. Nếu hồ có nhiều cá, nước bẩn nhanh hơn thì bạn có thể thay nước thường xuyên hơn, nhưng vẫn nên giữ môi trường ổn định cho cá nhé.",
+      "usage": {
+        "total_tokens": 578,
+        "input_tokens": 111,
+        "output_tokens": 467,
+        "input_token_details": {
+          "text_tokens": 73,
+          "audio_tokens": 38,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 154,
+          "audio_tokens": 313,
+          "reasoning_tokens": 61
+        }
+      }
+    },
+    {
+      "connect": 0.8724626999974134,
+      "vad": 0.7069767666631765,
+      "first_audio": 1.4440338666623962,
+      "transcript": "Wi-Fi là một công nghệ không dây, giúp các thiết bị kết nối internet mà không cần dùng dây mạng. Nó dùng sóng radio để gửi và nhận dữ liệu, giúp bạn lướt web, xem video, chơi game và làm việc online thuận tiện.",
+      "usage": {
+        "total_tokens": 467,
+        "input_tokens": 103,
+        "output_tokens": 364,
+        "input_token_details": {
+          "text_tokens": 73,
+          "audio_tokens": 30,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 97,
+          "audio_tokens": 267,
+          "reasoning_tokens": 21
+        }
+      }
+    },
+    {
+      "connect": 0.9562397000045166,
+      "vad": 0.741019733338927,
+      "first_audio": 1.3670518333398114,
+      "transcript": "Bạn có thể nói rõ hơn bạn muốn đọc về gì không? Mình chưa hiểu rõ “thư từ” trong câu hỏi của bạn là gì.",
+      "usage": {
+        "total_tokens": 339,
+        "input_tokens": 105,
+        "output_tokens": 234,
+        "input_token_details": {
+          "text_tokens": 73,
+          "audio_tokens": 32,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 110,
+          "audio_tokens": 124,
+          "reasoning_tokens": 63
+        }
+      }
+    }
+  ],
+  "gpt-realtime-mini": [
+    {
+      "connect": 1.0251100999957998,
+      "vad": 0.8905122666726042,
+      "first_audio": 1.2736894666701941,
+      "transcript": "Bạn có thể cho mình biết thêm chi tiết về sự cố đó không? Nó đột ngột như thế nào?",
+      "usage": {
+        "total_tokens": 216,
+        "input_tokens": 93,
+        "output_tokens": 123,
+        "input_token_details": {
+          "text_tokens": 66,
+          "audio_tokens": 27,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 36,
+          "audio_tokens": 87
+        }
+      }
+    },
+    {
+      "connect": 1.0855606999975862,
+      "vad": 0.7492952999996487,
+      "first_audio": 1.306762900002941,
+      "transcript": "Thông thường, nhiệt độ phù hợp cho cá bảy màu là khoảng 24 đến 28 độ C. Điều này giúp cá khỏe mạnh và phát triển tốt.",
+      "usage": {
+        "total_tokens": 282,
+        "input_tokens": 99,
+        "output_tokens": 183,
+        "input_token_details": {
+          "text_tokens": 66,
+          "audio_tokens": 33,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 49,
+          "audio_tokens": 134
+        }
+      }
+    },
+    {
+      "connect": 0.917490200001339,
+      "vad": 0.7582887333317387,
+      "first_audio": 1.278635733329594,
+      "transcript": "Bạn có thể cho mình biết bạn muốn bón bao nhiêu loại phân, và loại phân cụ thể như thế nào không? Sau đó mình sẽ hướng dẫn chi tiết.",
+      "usage": {
+        "total_tokens": 305,
+        "input_tokens": 104,
+        "output_tokens": 201,
+        "input_token_details": {
+          "text_tokens": 66,
+          "audio_tokens": 38,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 51,
+          "audio_tokens": 150
+        }
+      }
+    },
+    {
+      "connect": 1.1044919999985723,
+      "vad": 0.7181560666664542,
+      "first_audio": 1.0168370666666693,
+      "transcript": "Wi-Fi là công nghệ kết nối không dây, giúp các thiết bị như điện thoại, máy tính kết nối Internet hoặc mạng nội bộ mà không cần dây cáp. Nó dùng sóng radio để truyền dữ liệu.",
+      "usage": {
+        "total_tokens": 335,
+        "input_tokens": 96,
+        "output_tokens": 239,
+        "input_token_details": {
+          "text_tokens": 66,
+          "audio_tokens": 30,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 63,
+          "audio_tokens": 176
+        }
+      }
+    },
+    {
+      "connect": 0.8601589999962016,
+      "vad": 0.757028833331443,
+      "first_audio": 1.3007594333336066,
+      "transcript": "Chắc chắn rồi, hãy nói về đại dương. Bạn muốn tìm hiểu về đặc điểm của nó, động vật biển hay những hiện tượng tự nhiên?",
+      "usage": {
+        "total_tokens": 274,
+        "input_tokens": 98,
+        "output_tokens": 176,
+        "input_token_details": {
+          "text_tokens": 66,
+          "audio_tokens": 32,
+          "image_tokens": 0,
+          "cached_tokens": 0,
+          "cached_tokens_details": {
+            "text_tokens": 0,
+            "audio_tokens": 0,
+            "image_tokens": 0
+          }
+        },
+        "output_token_details": {
+          "text_tokens": 46,
+          "audio_tokens": 130
+        }
+      }
+    }
+  ]
+}

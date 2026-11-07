@@ -1,0 +1,41 @@
+services:
+  gateway:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_CONFIG: /app/config/config.yaml
+      GATEWAY_MEMORY: /app/data/memory.json
+    user: "1000:1000"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+    # LAN and Tailscale only; no public interface.
+    ports:
+      - "192.168.1.7:8765:8765"
+      - "100.114.77.19:8765:8765"
+    mem_limit: 256m
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
+
+  # Start with: docker compose --profile xiaozhi up -d
+  # Only gets what it needs; the OpenAI key is for web_search.
+  xiaozhi-bridge:
+    build: .
+    profiles: [xiaozhi]
+    command: python gateway/mcp_bridge.py
+    restart: unless-stopped
+    environment:
+      HA_URL: ${HA_URL}
+      HA_TOKEN: ${HA_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      XIAOZHI_MCP_ENDPOINT: ${XIAOZHI_MCP_ENDPOINT:-}
+      GATEWAY_CONFIG: /app/config/config.yaml
+    user: "1000:1000"
+    volumes:
+      - ./config:/app/config:ro
+    logging: *logging

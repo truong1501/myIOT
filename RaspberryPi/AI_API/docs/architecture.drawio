@@ -1,0 +1,65 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="architecture" name="Kiến trúc">
+    <mxGraphModel dx="1100" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="760" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="device" value="&lt;b&gt;Thiết bị nói chuyện&lt;/b&gt;&lt;br&gt;Hiện tại: tests/pc_client.py&lt;br&gt;Sau này: ESP32-S3 (cần lớp giao thức)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="290" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="gemini" value="&lt;b&gt;Google Gemini&lt;/b&gt;&lt;br&gt;gemini-3.8-live: nghe, nói, Google Search&lt;br&gt;gemini-3.8-flash: model lớn khi được yêu cầu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="730" y="60" width="310" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="pi" value="&lt;b&gt;Raspberry Pi 4&lt;/b&gt; (~/ai_api): xử lý mọi tool" style="swimlane;startSize=30;rounded=1;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="230" width="1000" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway" value="&lt;b&gt;Gateway&lt;/b&gt; (cổng 8765)&lt;br&gt;Danh sách thiết bị, xác nhận, bộ nhớ,&lt;br&gt;giới hạn model lớn" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="pi">
+          <mxGeometry x="20" y="50" width="300" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="music" value="&lt;b&gt;Tool nhạc&lt;/b&gt; (gateway/music.py)&lt;br&gt;Tìm trên YouTube, chuyển bài" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="pi">
+          <mxGeometry x="350" y="50" width="290" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="ha" value="&lt;b&gt;Home Assistant&lt;/b&gt; (cổng 8123)&lt;br&gt;Điều khiển ổ cắm, đọc cảm biến" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="pi">
+          <mxGeometry x="680" y="50" width="290" height="100" as="geometry" />
+        </mxCell>
+
+        <mxCell id="device-gateway" value="Âm thanh và trạng thái" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#1f6fd1;" edge="1" parent="1" source="device" target="gateway">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway-gemini" value="Âm thanh, lệnh tool" style="endArrow=classic;startArrow=classic;html=1;strokeWidth=2;strokeColor=#1f6fd1;" edge="1" parent="1" source="gateway" target="gemini">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway-music" value="" style="endArrow=classic;html=1;" edge="1" parent="pi" source="gateway" target="music">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gateway-ha" value="Tool thiết bị" style="endArrow=classic;startArrow=classic;html=1;curved=1;" edge="1" parent="1" source="gateway" target="ha">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="210" y="430" />
+              <mxPoint x="865" y="430" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="pc" value="&lt;b&gt;PC&lt;/b&gt; (pc_agent/music_agent.py, qua Tailscale)&lt;br&gt;Chỉ mở video và nhấn phím media&lt;br&gt;Dùng trình duyệt, loa, âm lượng và tài khoản YouTube của PC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="350" y="480" width="340" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="devices" value="&lt;b&gt;Hồ cá và ổ cắm&lt;/b&gt;&lt;br&gt;Đèn, quạt, lọc nước, cảm biến" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;" vertex="1" parent="1">
+          <mxGeometry x="720" y="480" width="320" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="music-pc" value="Mã video, thao tác cố định" style="endArrow=classic;html=1;" edge="1" parent="1" source="music" target="pc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-devices" value="" style="endArrow=classic;startArrow=classic;html=1;" edge="1" parent="1" source="ha" target="devices">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="note" value="Dự phòng trên Pi: provider openai; cầu nối Xiaozhi. Khoá bí mật: ~/ai_api/.env trên Pi, C:\Users\nguye\.ai_api.env trên PC. Không có cổng nào mở ra Internet." style="text;html=1;align=left;whiteSpace=wrap;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="600" width="1000" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

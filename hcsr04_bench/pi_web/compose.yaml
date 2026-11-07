@@ -1,0 +1,10 @@
+name: aquarium-web
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${PI_LAN_IP:?Set PI_LAN_IP in .env}:8080:8080"
+    volumes:
+      - ./data:/data

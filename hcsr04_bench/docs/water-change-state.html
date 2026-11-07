@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Water Change States</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans:wght@400;500;600&family=Noto+Sans+Mono:wght@400;500&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5; --color-ink: #2d3142; --color-muted: #4f5d75; --color-soft: #7a8399;
+      --color-rule: rgba(45,49,66,0.12); --color-accent: #eb6c36; --color-link: #2e5aa8;
+      --font-sans: 'Geist', 'Noto Sans', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Times New Roman', serif;
+      --font-mono: 'Geist Mono', 'Noto Sans Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); min-height: 100vh; padding: 3rem 1rem; color: var(--color-ink); }
+    .container { max-width: 960px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.75rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem); font-weight: 400; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem; }
+    .subtitle { font-size: 1rem; line-height: 1.55; color: var(--color-muted); max-width: 64ch; }
+    .diagram-container { overflow-x: auto; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 1rem; margin-top: 1.5rem; }
+    @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.875rem; border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.ink { background: var(--color-ink); } .card-dot.coral { background: var(--color-accent); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.3rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.25); font-size: 0.75rem; }
+    code { font-family: var(--font-mono); font-size: 0.92em; }
+    .nav { margin-top: 1.5rem; font-size: 0.875rem; color: var(--color-muted); }
+    .nav a { color: var(--color-link); }
+    .footer { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(45,49,66,0.10); font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; color: var(--color-soft); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <p class="header-eyebrow">Máy trạng thái · 2026-11-06</p>
+      <h1>Thay nước trên ESP32</h1>
+      <p class="subtitle">Cảm biến siêu âm nhìn xuống mặt nước: bơm ra làm khoảng cách tăng, bơm vào làm khoảng cách giảm. Mọi lối thoát đều quay về Nghỉ và ghi kết quả vào <code>wc.result</code>.</p>
+    </div>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="water-change-state-title water-change-state-desc">
+        <title id="water-change-state-title">Máy trạng thái thay nước</title>
+        <desc id="water-change-state-desc">Từ Nghỉ, lệnh thay nước chạy Bơm ra rồi Bơm vào; chỉ bơm vào đi thẳng tới Bơm vào; mọi pha kết thúc bằng XONG hoặc dừng an toàn và quay về Nghỉ, trong đó tràn ngắt pha Bơm vào.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#eb6c36"/></marker>
+          <style>
+            .nm { font: 600 14px 'Geist', 'Noto Sans', sans-serif; fill: #2d3142; }
+            .sb { font: 9px 'Geist Mono', 'Noto Sans Mono', monospace; fill: #4f5d75; }
+            .lb { font: 500 8px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.08em; fill: #4f5d75; }
+            .ac { fill: #eb6c36; }
+            .tg { font: 7px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.08em; fill: #2d3142; }
+            .nt { font: 9px 'Geist Mono', 'Noto Sans Mono', monospace; fill: #4f5d75; }
+            .lg { font: 9px 'Geist', 'Noto Sans', sans-serif; fill: #4f5d75; }
+            .lgh { font: 500 9px 'Geist Mono', 'Noto Sans Mono', monospace; letter-spacing: 0.12em; fill: #2d3142; }
+          </style>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Transitions first -->
+        <line x1="62" y1="240" x2="96" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="256" y1="240" x2="384" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="544" y1="240" x2="672" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 176,200 V 128 Q 176,120 184,120 H 752 Q 760,120 760,128 V 200" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 464,280 V 328 Q 464,336 456,336 H 224 Q 216,336 216,328 V 280" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 732,280 V 368 Q 732,376 724,376 H 184 Q 176,376 176,368 V 280" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 788,280 V 408 Q 788,416 780,416 H 144 Q 136,416 136,408 V 280" fill="none" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- Transition labels -->
+        <rect x="276" y="220" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="320" y="229" class="lb" text-anchor="middle">CHANGE · DRAIN</text>
+        <rect x="564" y="220" width="88" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="608" y="229" class="lb" text-anchor="middle">ĐỦ CM · FILL&gt;0</text>
+        <rect x="440" y="100" width="48" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="464" y="109" class="lb" text-anchor="middle">FILL</text>
+        <rect x="300" y="316" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="340" y="325" class="lb" text-anchor="middle">XONG · FILL=0</text>
+        <rect x="432" y="356" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="464" y="365" class="lb" text-anchor="middle">XONG · ĐẦY</text>
+        <rect x="432" y="396" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="464" y="405" class="lb ac" text-anchor="middle">OVERFLOW</text>
+
+        <!-- Start dot -->
+        <circle cx="56" cy="240" r="6" fill="#2d3142"/>
+
+        <!-- Nghỉ -->
+        <rect x="96" y="200" width="160" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="104" y="206" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="122" y="215" class="tg" text-anchor="middle">IDLE</text>
+        <text x="176" y="246" class="nm" text-anchor="middle">Nghỉ</text>
+        <text x="176" y="262" class="sb" text-anchor="middle">bơm theo lệnh tay</text>
+
+        <!-- Bơm ra -->
+        <rect x="384" y="200" width="160" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="392" y="206" width="48" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="416" y="215" class="tg" text-anchor="middle">DRAINING</text>
+        <text x="464" y="246" class="nm" text-anchor="middle">Bơm ra</text>
+        <text x="464" y="262" class="sb" text-anchor="middle">tới d₀ + drain_cm</text>
+
+        <!-- Bơm vào -->
+        <rect x="672" y="200" width="176" height="80" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="680" y="206" width="44" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="702" y="215" class="tg" text-anchor="middle">FILLING</text>
+        <text x="760" y="246" class="nm" text-anchor="middle">Bơm vào</text>
+        <text x="760" y="262" class="sb" text-anchor="middle">tới max(d − fill, mức đầy)</text>
+
+        <!-- Global-transition note (instead of drawing from every state) -->
+        <text x="96" y="456" class="nt">* → Nghỉ khi TIMEOUT (quá max_phase_s) · DISTANCE_LOST (mất siêu âm &gt; 5 s) · STOP / chỉnh bơm tay</text>
+        <text x="96" y="472" class="nt">Lệnh bị từ chối ở Nghỉ: BAD_AMOUNT · DISTANCE_INVALID · FULL_LEVEL_NOT_SET · OVERFLOW · BUSY</text>
+
+        <!-- Legend -->
+        <line x1="40" y1="492" x2="920" y2="492" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <text x="40" y="512" class="lgh">CHÚ THÍCH</text>
+        <circle cx="47" cy="526" r="5" fill="#2d3142"/>
+        <text x="58" y="529" class="lg">Khởi động (sau reset)</text>
+        <rect x="176" y="521" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="196" y="529" class="lg">Trạng thái</text>
+        <line x1="268" y1="526" x2="292" y2="526" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="300" y="529" class="lg">Chuyển tiếp bình thường</text>
+        <line x1="436" y1="526" x2="460" y2="526" stroke="#eb6c36" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="468" y="529" class="lg">Khoá an toàn: đầu dò tràn ngắt bơm vào</text>
+      </svg>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-header"><span class="card-dot coral"></span><h3>Khoá an toàn</h3></div>
+        <ul>
+          <li>Đầu dò tràn ≥ <code>overflow_mv</code>: bơm vào về 0 ngay, ở mọi chế độ (cả bơm tay).</li>
+          <li>Đích bơm vào không bao giờ cao hơn mức đầy <code>full_distance_cm</code>.</li>
+          <li>Mỗi pha tối đa <code>max_phase_s</code> (mặc định 600 s).</li>
+          <li>Siêu âm mất tín hiệu &gt; 5 s thì dừng; trục trặc ngắn được bỏ qua.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-dot ink"></span><h3>Lệnh</h3></div>
+        <ul>
+          <li><code>{"action":"change","drain_cm":3,"fill_cm":3}</code></li>
+          <li><code>{"action":"drain","cm":3}</code> · <code>{"action":"fill","cm":3}</code></li>
+          <li><code>{"action":"stop"}</code>: dừng, mọi bơm về 0.</li>
+          <li>Mã nguồn: <code>include/water_change.h</code>, test: <code>tests/test_control.cpp</code>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="nav">Xem thêm: <a href="architecture.html">Kiến trúc</a> · <a href="fan-curve.html">Đường cong quạt</a> · <a href="mqtt-command-sequence.html">Luồng lệnh MQTT</a></p>
+    <div class="footer"><span>AquaNode · Thay nước</span><span>2026-11-06</span></div>
+  </div>
+</body>
+</html>

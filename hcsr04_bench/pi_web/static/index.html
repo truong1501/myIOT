@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hồ cá</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--fg:#1c2228;--mut:#67727d;--line:#dce2e7;--acc:#0b7a75;--bad:#c0392b;--ok:#1e8e3e;--warn:#b26a00}
+@media(prefers-color-scheme:dark){:root{--bg:#11151a;--card:#1a1f25;--fg:#e5e9ed;--mut:#95a1ac;--line:#2b323a;--acc:#3cc4bd;--bad:#ff6b5b;--ok:#4cd07d;--warn:#f0a948}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}
+h1{font-size:22px;margin:4px 0}h2{font-size:16px;margin:0 0 10px}.mut{color:var(--mut);font-size:13px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.tile b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+label{display:block;font-size:13px;color:var(--mut);margin-top:6px}
+input,select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+input[type=checkbox]{width:auto}.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:6px 0}.row>*{flex:1 1 130px}
+button{padding:8px 12px;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}button.stop{background:var(--bad)}
+.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.two section{margin:0}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:var(--fg);color:var(--bg);display:none;max-width:90vw}
+</style></head><body><main>
+<header><h1>Hồ cá</h1><span class="mut" id="hdr">…</span></header>
+
+<section><h2>Tổng quan</h2><div class="grid">
+<div class="tile">Nhiệt độ nước<b id="t">–</b></div>
+<div class="tile">Mặt nước cách cảm biến<b id="d">–</b><span class="mut" id="bf"></span></div>
+<div class="tile">Chống tràn<b id="of">–</b><span class="mut" id="lv"></span></div>
+<div class="tile">Quạt<b id="fan">–</b><span class="mut" id="fm"></span></div>
+<div class="tile">Bơm vào / ra<b id="pp">–</b></div>
+<div class="tile">Thay nước<b id="wc">–</b><span class="mut" id="wcr"></span></div>
+</div></section>
+
+<div class="two">
+<section><h2>Thay nước</h2>
+<div class="row"><div><label>Bơm ra (cm mực nước)</label><input id="dcm" type="number" step="0.5" min="0" max="100" value="3"></div>
+<div><label>Bơm vào (cm mực nước)</label><input id="fcm" type="number" step="0.5" min="0" max="100" value="3"></div></div>
+<div class="row"><button onclick="wc({action:'change',drain_cm:+v('dcm'),fill_cm:+v('fcm')})">Thay nước</button>
+<button class="sec" onclick="wc({action:'drain',cm:+v('dcm')})">Chỉ bơm ra</button>
+<button class="sec" onclick="wc({action:'fill',cm:+v('fcm')})">Chỉ bơm vào</button></div>
+<div class="row"><button class="stop" onclick="wc({action:'stop'})">DỪNG TẤT CẢ BƠM</button></div>
+<p class="mut">Bơm vào luôn dừng ở mức đầy và ngắt ngay khi đầu dò báo tràn. Mỗi pha bị giới hạn thời gian.</p>
+</section>
+<section><h2>Điều khiển tay</h2>
+<div class="row"><div><label>Bơm vào %</label><input id="pin" type="number" min="0" max="100" value="0"></div><button onclick="ctl('pump_in',v('pin'))">Đặt</button></div>
+<div class="row"><div><label>Bơm ra %</label><input id="pout" type="number" min="0" max="100" value="0"></div><button onclick="ctl('pump_out',v('pout'))">Đặt</button></div>
+</section></div>
+
+<section><h2>Lịch đèn</h2>
+<table><thead><tr><th>Đèn</th><th>Bật</th><th>Tắt</th><th>Bật lịch</th><th></th></tr></thead><tbody id="lt"></tbody></table>
+<div class="row"><div><label>Thêm đèn từ Home Assistant</label><select id="hal"><option value="">— bấm “Tải danh sách” —</option></select></div>
+<button class="sec" onclick="loadHa()">Tải danh sách</button><button class="sec" onclick="addLight()">Thêm</button></div>
+<div class="row"><button onclick="saveLights()">Lưu lịch</button></div>
+<div class="mut" id="lev"></div>
+</section>
+
+<section><h2>Cài đặt hồ</h2><div class="grid">
+<div><label>Khoảng cách khi hồ đầy (cm)</label><input id="s_full_distance_cm" type="number" step="0.1"></div>
+<div><label>Ngưỡng tràn (mV)</label><input id="s_overflow_mv" type="number"></div>
+<div><label>Tối đa mỗi pha bơm (giây)</label><input id="s_max_phase_s" type="number"></div>
+<div><label>Công suất bơm vào %</label><input id="s_fill_duty" type="number"></div>
+<div><label>Công suất bơm ra %</label><input id="s_drain_duty" type="number"></div>
+<div><label>Chế độ quạt</label><select id="s_fan_mode"><option value="auto">Tự động theo nhiệt độ</option><option value="fixed">Cố định</option></select></div>
+<div><label>Công suất cố định % (100 = không rít)</label><input id="s_fan_fixed_duty" type="number" min="0" max="100"></div>
+<div><label>Quạt bắt đầu chạy (°C)</label><input id="s_fan_on_c" type="number" step="0.1"></div>
+<div><label>Quạt 100% (°C)</label><input id="s_fan_full_c" type="number" step="0.1"></div>
+<div><label>Công suất quạt tối thiểu %</label><input id="s_fan_min_duty" type="number"></div>
+<div><label>Chu kỳ gửi dữ liệu (giây)</label><input id="s_publish_period_s" type="number"></div>
+</div><div class="row"><button onclick="saveS()">Lưu cài đặt</button>
+<button class="sec" onclick="send('/api/node/settings',{full_distance_cm:'current'},true)">Mức hiện tại = mức đầy</button></div>
+<p class="mut">Đo khi hồ đã đầy nước đúng mức mong muốn rồi bấm “Mức hiện tại = mức đầy”, hoặc nhập tay.</p>
+</section>
+<div id="toast"></div>
+</main><script>
+const $=id=>document.getElementById(id),v=id=>$(id).value;let settingsLoaded=false,lights=[];
+const WC={idle:'đang nghỉ',draining:'đang bơm ra',filling:'đang bơm vào'};
+function toast(t,bad){const e=$('toast');e.textContent=t;e.style.background=bad?'var(--bad)':'';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
+async function send(url,body,reloadSettings,method='POST'){try{const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+const j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw new Error(j.error||('HTTP '+r.status));toast('Đã thực hiện');if(reloadSettings)settingsLoaded=false;refresh();return j}
+catch(e){toast('Lỗi: '+e.message,1)}}
+const ctl=(name,value)=>send('/api/node/control',{name,value:String(value)}),wc=b=>send('/api/node/water_change',b);
+function f(x,u,d=1){return x==null?'–':Number(x).toFixed(d)+' '+u}
+function saveS(){const b={};document.querySelectorAll('[id^=s_]').forEach(e=>{if(e.value!=='')b[e.id.slice(2)]=e.tagName=='SELECT'?e.value:+e.value});send('/api/node/settings',b,true)}
+function renderLights(){const tb=$('lt');tb.textContent='';lights.forEach((l,i)=>{const tr=document.createElement('tr');
+const name=document.createElement('td');name.textContent=l.name;const sub=document.createElement('div');sub.className='mut';sub.textContent=l.entity_id;name.appendChild(sub);tr.appendChild(name);
+for(const k of ['on','off']){const td=document.createElement('td'),i2=document.createElement('input');i2.type='time';i2.value=l[k];i2.onchange=()=>l[k]=i2.value;td.appendChild(i2);tr.appendChild(td)}
+const en=document.createElement('td'),cb=document.createElement('input');cb.type='checkbox';cb.checked=l.enabled;cb.onchange=()=>l.enabled=cb.checked;en.appendChild(cb);tr.appendChild(en);
+const act=document.createElement('td');for(const [label,on] of [['Bật',true],['Tắt',false]]){const b=document.createElement('button');b.className='sec';b.textContent=label;b.onclick=()=>send('/api/lights/switch',{entity_id:l.entity_id,on});act.appendChild(b)}
+const del=document.createElement('button');del.className='sec';del.textContent='Xoá';del.onclick=()=>{lights.splice(i,1);renderLights()};act.appendChild(del);tr.appendChild(act);tb.appendChild(tr)})}
+async function loadHa(){try{const r=await fetch('/api/ha/lights');const j=await r.json();if(!r.ok)throw new Error(j.error);const s=$('hal');s.textContent='';
+j.forEach(x=>{const o=document.createElement('option');o.value=x.entity_id;o.textContent=x.name+' ('+x.entity_id+', '+x.state+')';o.dataset.name=x.name;s.appendChild(o)});toast('Tìm thấy '+j.length+' đèn/công tắc')}catch(e){toast('Lỗi: '+e.message,1)}}
+function addLight(){const s=$('hal'),o=s.selectedOptions[0];if(!o||!o.value)return;if(lights.some(l=>l.entity_id==o.value))return toast('Đèn đã có trong lịch',1);
+lights.push({entity_id:o.value,name:o.dataset.name,on:'08:00',off:'20:00',enabled:true});renderLights()}
+async function saveLights(){const j=await send('/api/lights',lights,false,'PUT');if(j){lights=j.lights;renderLights()}}
+let lightsLoaded=false;
+async function refresh(){try{const j=await (await fetch('/api/status')).json(),n=j.node;
+$('hdr').textContent=(n?('Node '+n.device_id+' · '+(n.status||'?')+' · cập nhật '+n.age_s+' s trước'):'Chưa thấy node')+' · MQTT '+(j.mqtt?'OK':'mất kết nối')+' · '+j.now;
+if(!lightsLoaded){lightsLoaded=true;lights=j.lights;renderLights()}
+$('lev').textContent=j.light_events.slice(0,5).map(e=>e.time+' '+e.entity_id+' → '+(e.on?'bật':'tắt')+' ('+e.source+')'+(e.error?' LỖI: '+e.error:'')).join(' · ');
+if(!n||!n.state)return;const s=n.state,st=n.settings||{};
+$('t').textContent=s.water_temperature_c==null?(s.temperature_error||'–'):f(s.water_temperature_c,'°C',2);
+$('d').textContent=f(s.distance_cm,'cm');$('bf').textContent=st.full_distance_cm>0?(s.below_full_cm==null?'':'thấp hơn mức đầy '+f(s.below_full_cm,'cm')):'chưa đặt mức đầy';
+$('of').textContent=s.overflow?'TRÀN':'Bình thường';$('of').className=s.overflow?'bad':'ok';$('lv').textContent=s.level_mv+' mV / ngưỡng '+(st.overflow_mv??'?')+' mV';
+$('fan').textContent=s.fan+' %';$('fm').textContent=s.fan_mode=='auto'?'tự động theo nhiệt độ':'cố định';
+$('pp').textContent=s.pump_in+' / '+s.pump_out+' %';$('wc').textContent=WC[s.wc.phase]||s.wc.phase;
+$('wcr').textContent=(s.wc.target_cm!=null?'mục tiêu '+f(s.wc.target_cm,'cm')+' · ':'')+'kết quả: '+s.wc.result;
+if(!settingsLoaded&&n.settings){settingsLoaded=true;for(const k in st){const e=$('s_'+k);if(e)e.value=st[k]}}
+}catch(e){$('hdr').textContent='Mất kết nối tới máy chủ'}}
+refresh();setInterval(refresh,2000);
+</script></body></html>

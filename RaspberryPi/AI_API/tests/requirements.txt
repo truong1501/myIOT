@@ -1,0 +1,5 @@
+-r ../gateway/requirements.txt
+pytest
+sounddevice
+av
+openwakeword

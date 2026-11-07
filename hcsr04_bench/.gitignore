@@ -1,0 +1,5 @@
+.pio/
+.vscode/
+tests/*.exe
+tests/*.obj
+include/secrets.h
