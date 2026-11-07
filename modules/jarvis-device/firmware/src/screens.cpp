@@ -68,8 +68,8 @@ const int TASK_LINES = (TASKS_BOTTOM - MIN_TASKS_Y) / LINE_H;
 const int DIVIDER_GAP = 4;
 const int BULLET_X = MARGIN + 2, BULLET_R = 2;
 const int TASK_TEXT_X = MARGIN + 10;
-// With alarms the bottom area has two columns: tasks (wide) | alarms ("06:30 T2-6" fits in 96 px).
-const int ALARM_COL_W = 100;
+// With alarms the bottom area has two columns: tasks (wide) | alarms ("15:00 weekday" is 13 glyphs of 8 px).
+const int ALARM_COL_W = 108;
 const int ALARM_DIVIDER_X = SCREEN_W - MARGIN - ALARM_COL_W - 6;
 const int ALARM_X = ALARM_DIVIDER_X + 6;
 

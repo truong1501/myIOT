@@ -123,15 +123,12 @@ bool alarmListChanged() {
 
 std::vector<AlarmLine> alarmScreenLines() {
   std::vector<AlarmLine> lines;
-  uint32_t today = 0, tomorrow = 0;
+  uint32_t today = 0;
   const time_t t = time(nullptr);
   if (t >= kClockValidAfter) {
     tm local;
     localtime_r(&t, &local);
     today = date_key(local);
-    const time_t next = t + 86400;
-    localtime_r(&next, &local);
-    tomorrow = date_key(local);
   }
   xSemaphoreTake(lock, portMAX_DELAY);
   Alarm sorted[kMaxAlarms];
@@ -146,7 +143,7 @@ std::vector<AlarmLine> alarmScreenLines() {
     }
   for (int i = 0; i < n; ++i) {
     char text[32];
-    alarm_short_text(sorted[i], today, tomorrow, text, sizeof(text));
+    alarm_short_text(sorted[i], today, text, sizeof(text));
     lines.push_back({String(text), sorted[i].enabled != 0});
   }
   return lines;

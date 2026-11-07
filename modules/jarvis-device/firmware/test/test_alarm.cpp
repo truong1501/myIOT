@@ -96,21 +96,21 @@ int main() {
 
     // Short screen text.
     char text[24];
-    alarm_short_text(make(6, 30, 0x1f, 0), 20261109, 20261110, text, sizeof(text));
-    assert(strcmp(text, "06:30 T2-6") == 0);
-    alarm_short_text(make(6, 5, 0x7f, 0), 20261109, 20261110, text, sizeof(text));
-    assert(strcmp(text, "06:05 T2-CN") == 0);
-    alarm_short_text(make(9, 0, 0x60, 0), 20261109, 20261110, text, sizeof(text));
-    assert(strcmp(text, "09:00 T7,CN") == 0);
-    alarm_short_text(make(9, 0, 0x15, 0), 20261109, 20261110, text, sizeof(text));
+    alarm_short_text(make(6, 30, 0x1f, 0), 20261109, text, sizeof(text));
+    assert(strcmp(text, "06:30 weekday") == 0);
+    alarm_short_text(make(6, 5, 0x7f, 0), 20261109, text, sizeof(text));
+    assert(strcmp(text, "06:05 daily") == 0);
+    alarm_short_text(make(9, 0, 0x60, 0), 20261109, text, sizeof(text));
+    assert(strcmp(text, "09:00 weekend") == 0);
+    alarm_short_text(make(9, 0, 0x15, 0), 20261109, text, sizeof(text));
     assert(strcmp(text, "09:00 T2,4,6") == 0);
-    alarm_short_text(make(9, 0, 0x41, 0), 20261109, 20261110, text, sizeof(text));
+    alarm_short_text(make(9, 0, 0x41, 0), 20261109, text, sizeof(text));
     assert(strcmp(text, "09:00 T2,CN") == 0);
-    alarm_short_text(make(15, 0, 0, 20261109), 20261109, 20261110, text, sizeof(text));
-    assert(strcmp(text, "15:00 hôm nay") == 0);
-    alarm_short_text(make(7, 0, 0, 20261110), 20261109, 20261110, text, sizeof(text));
-    assert(strcmp(text, "07:00 mai") == 0);
-    alarm_short_text(make(8, 0, 0, 20261224), 20261109, 20261110, text, sizeof(text));
+    alarm_short_text(make(15, 0, 0, 20261109), 20261109, text, sizeof(text));
+    assert(strcmp(text, "15:00 today") == 0);
+    alarm_short_text(make(7, 0, 0, 20261110), 20261109, text, sizeof(text));
+    assert(strcmp(text, "07:00 10/11") == 0);
+    alarm_short_text(make(8, 0, 0, 20261224), 20261109, text, sizeof(text));
     assert(strcmp(text, "08:00 24/12") == 0);
     Alarm early = make(6, 0, 0x7f, 0), late = make(6, 30, 0x7f, 0);
     assert(alarm_before(early, late) && !alarm_before(late, early));

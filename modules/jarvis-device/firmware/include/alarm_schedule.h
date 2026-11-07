@@ -173,16 +173,17 @@ struct Ringer {
     uint32_t ms_into_ring(uint32_t now) const { return now - since_ms; }
 };
 
-// Short text for the clock screen column (~12 characters): "06:30 T2-6", "07:00 mai", "15:00 hôm nay", "08:00 24/12".
-// today/tomorrow are yyyymmdd keys of the local date.
-inline void alarm_short_text(const Alarm& a, uint32_t today, uint32_t tomorrow, char* out, size_t size) {
+// Short text for the clock screen column (<= 13 characters): "06:30 weekday", "09:00 weekend", "06:00 daily",
+// "15:00 today", "07:00 10/11" (any other one-shot day, tomorrow included), "09:00 T2,4,6" (other repeats).
+// today is the yyyymmdd key of the local date.
+inline void alarm_short_text(const Alarm& a, uint32_t today, char* out, size_t size) {
     char when[16] = "";
     if (a.days == 0x7f) {
-        strcpy(when, "T2-CN");
+        strcpy(when, "daily");
     } else if (a.days == 0x1f) {
-        strcpy(when, "T2-6");
+        strcpy(when, "weekday");
     } else if (a.days == 0x60) {
-        strcpy(when, "T7,CN");
+        strcpy(when, "weekend");
     } else if (a.days) {
         // "T2,4,6": the first day spelled out, the rest as numbers; Sunday is "CN".
         size_t n = 0;
@@ -198,9 +199,7 @@ inline void alarm_short_text(const Alarm& a, uint32_t today, uint32_t tomorrow, 
             first = false;
         }
     } else if (a.date == today) {
-        strcpy(when, "hôm nay");
-    } else if (a.date == tomorrow) {
-        strcpy(when, "mai");
+        strcpy(when, "today");
     } else {
         snprintf(when, sizeof(when), "%u/%u", (unsigned)(a.date % 100), (unsigned)(a.date / 100 % 100));
     }
