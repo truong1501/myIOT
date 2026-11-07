@@ -55,6 +55,7 @@ const uint32_t PENDING_CHECK_FIRST_MS = 1000, PENDING_CHECK_SECOND_MS = 3000;
 const float WATER_MIN_C = 25, WATER_MAX_C = 29;
 const uint32_t PANEL_RETRY_MS = 5000;
 const uint32_t PANEL_PING_MS = 15000, PANEL_PONG_TIMEOUT_MS = 3000;
+const uint32_t NET_STALL_LOG_MS = 1000;
 const uint8_t PANEL_MISSED_PONGS = 2;
 const uint32_t TODAY_REFRESH_MS = 60000;  // a task ticked off in the To Do app should leave the screen soon
 
@@ -487,10 +488,19 @@ void openSession() {
   gateway.setExtraHeaders(headers.c_str());
   gateway.onEvent(onGatewayEvent);
   gateway.setReconnectInterval(2000);
+  // A dead session socket is noticed by missing pongs instead of by a write that blocks netTask for seconds.
+  gateway.enableHeartbeat(PANEL_PING_MS, PANEL_PONG_TIMEOUT_MS, PANEL_MISSED_PONGS);
   gateway.begin(GATEWAY_HOST, GATEWAY_PORT, "/");
 }
 
 void pollSession() {
+  if (connectionLost && endRequested) {  // the link closed during the goodbye: a normal end
+    say("Phien: gateway dong sau loi chao\n");
+    closeSession();
+    setPhase(IDLE);
+    finishSession();
+    return;
+  }
   if (connectionLost) {
     failSession("Mất kết nối gateway");
     return;
@@ -501,7 +511,8 @@ void pollSession() {
   }
   if (gatewayConnected) {
     static uint8_t frame[MIC_FRAME_BYTES];
-    for (int i = 0; i < 4 && micRing.available() >= MIC_FRAME_BYTES; i++) {
+    if (endRequested) micRing.drop();  // after the goodbye nothing more needs to reach the model
+    for (int i = 0; i < 4 && !endRequested && micRing.available() >= MIC_FRAME_BYTES; i++) {
       micRing.read(frame, MIC_FRAME_BYTES);
       gateway.sendBIN(frame, MIC_FRAME_BYTES);
     }
@@ -711,7 +722,12 @@ void pollPanel() {
 }
 
 void netTask(void *) {
+  uint32_t lastLoopMs = millis();
   for (;;) {
+    // A blocking socket write stops pings, the panel and the session at once; log it so drops can be explained.
+    const uint32_t gap = millis() - lastLoopMs;
+    if (gap > NET_STALL_LOG_MS) say("Mang: netTask bi chan %lu ms\n", (unsigned long)gap);
+    lastLoopMs = millis();
     if (sessionWanted != sessionOpen) {
       if (sessionWanted) {
         openSession();
@@ -1391,6 +1407,11 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // power saving adds delays that break up the audio
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+    say("WiFi: mat ket noi, ly do %u\n", info.wifi_sta_disconnected.reason);
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) { say("WiFi: da ket noi lai, %d dBm\n", WiFi.RSSI()); },
+               ARDUINO_EVENT_WIFI_STA_GOT_IP);
   WiFi.begin(settings::WIFI_SSID, settings::WIFI_PASSWORD);
   configTzTime("ICT-7", "pool.ntp.org");
 

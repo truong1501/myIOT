@@ -174,6 +174,15 @@ def make_handler(config, env, http_client, memory, music, notes, ms_todo=None, l
             return
         if "alarm" in device_features(client.request):
             tools.device_link = DeviceLink(client)
+        started = time.monotonic()
+        log.info("session open from %s (%s)", getattr(client, "remote_address", None), ",".join(sorted(device_features(client.request))) or "-")
+        try:
+            await voice_session(client, tools)
+        finally:
+            log.info("session closed from %s after %.0f s: code=%s", getattr(client, "remote_address", None),
+                     time.monotonic() - started, getattr(client, "close_code", None))
+
+    async def voice_session(client, tools):
         if config.get("provider") == "gemini":
             turns = await gemini_live.run_session(client, config, env, tools, build_instructions(config, tools, learned))
             if learned:

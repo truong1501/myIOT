@@ -77,6 +77,17 @@ The device runs four FreeRTOS tasks, pinned to cores:
 
 `DailyLevel` takes the median of `water_level_sensor` (`sensor.aquanode_distance_median`) for yesterday and for today from the HA history, and the screen shows the difference as the water-level change.
 
+### Diagnosing "Mất gateway"
+
+- **Gateway** (`docker logs jarvis-gateway-1`): every `panel open/closed` and `session open/closed` line carries the board's address and a close code (`1000` normal, `1006` dropped without a close, `1011` keepalive timeout).
+- **Board serial:**
+  - `Mang: netTask bi chan N ms`: the network task was blocked (a socket write waiting on a dead link), so pings, the panel and the session all froze.
+  - `WiFi: mat ket noi, ly do N`: a Wi-Fi drop, with the ESP-IDF reason code.
+- **What protects the board:**
+  - Both sockets ping every 15 s; two missed pongs drop the link so it reconnects at once.
+  - After the goodbye (`end_session`), the board stops uploading mic audio.
+  - A link that closes during the goodbye counts as a normal end.
+
 ## Room sensor (MQTT)
 
 `mqttTask` publishes the DHT22 temperature and humidity every 60 s to `aquarium/v1/tank_01/telemetry/room_environment` as `jarvis_01`. It also publishes HA discovery entries, which create `sensor.jarvis_room_temperature` and `sensor.jarvis_room_humidity`. The device skips this task when `MQTT_PASSWORD` is empty.
