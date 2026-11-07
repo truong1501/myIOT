@@ -30,5 +30,3 @@ YoloUNO_PlatformIO_template/
 *.wav
 *.m4a
 
-# Old pc_agent copy, locked while the running music agent uses it; deleted in the PC migration step
-RaspberryPi/
