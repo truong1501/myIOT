@@ -11,7 +11,7 @@ static const char kIndexHtml[] PROGMEM = R"HTML(<!doctype html>
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
 main{max-width:860px;margin:0 auto;padding:16px}h1{font-size:20px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 10px}
 .mut{color:var(--mut);font-size:13px}section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.grid>div{display:flex;flex-direction:column;justify-content:flex-end}
 .tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.tile b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 label{display:block;font-size:13px;color:var(--mut);margin-top:8px}input,select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.row>*{flex:1 1 120px}
@@ -43,13 +43,13 @@ button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}b
 <div class="mut">Bơm vào không vượt quá mức đầy và dừng ngay khi đầu dò báo tràn.</div>
 </section>
 <section><h2>Cài đặt hồ</h2><div class="grid">
-<div><label>Khoảng cách khi đầy (cm)</label><input id="s_full_distance_cm" type="number" step="0.1"></div>
+<div><label>Khoảng cách khi đầy cm</label><input id="s_full_distance_cm" type="number" step="0.1"></div>
 <div><label>Ngưỡng tràn (mV)</label><input id="s_overflow_mv" type="number"></div>
 <div><label>Tối đa mỗi pha (giây)</label><input id="s_max_phase_s" type="number"></div>
 <div><label>Duty bơm vào %</label><input id="s_fill_duty" type="number"></div>
 <div><label>Duty bơm ra %</label><input id="s_drain_duty" type="number"></div>
-<div><label>Chế độ quạt</label><select id="s_fan_mode"><option value="auto">Tự động theo nhiệt độ</option><option value="fixed">Cố định</option></select></div>
-<div><label>Công suất cố định % (100 = không rít)</label><input id="s_fan_fixed_duty" type="number" min="0" max="100"></div>
+<div><label>Chế độ quạt</label><select id="s_fan_mode"><option value="auto">Tự động</option><option value="fixed">Cố định</option></select></div>
+<div><label>Quạt cố định %</label><input id="s_fan_fixed_duty" type="number" min="0" max="100" placeholder="100 = không rít" title="Dùng khi chế độ quạt là Cố định; 100 % không có tiếng rít PWM"></div>
 <div><label>Quạt bật từ (°C)</label><input id="s_fan_on_c" type="number" step="0.1"></div>
 <div><label>Quạt 100% tại (°C)</label><input id="s_fan_full_c" type="number" step="0.1"></div>
 <div><label>Duty quạt tối thiểu %</label><input id="s_fan_min_duty" type="number"></div>
@@ -58,13 +58,13 @@ button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}b
 <button class="sec" onclick="post('/api/settings',{full_distance_cm:'current'},1)">Lấy khoảng cách hiện tại làm mức đầy</button></div></section>
 <section><h2>Mạng</h2><div class="grid">
 <div><label>WiFi SSID</label><input id="n_wifi_ssid" list="ssids"><datalist id="ssids"></datalist></div>
-<div><label>Mật khẩu WiFi (để trống = giữ)</label><input id="n_wifi_pass" type="password"></div>
+<div><label>Mật khẩu WiFi</label><input id="n_wifi_pass" type="password" placeholder="để trống = giữ"></div>
 <div><label>MQTT broker (IPv4)</label><input id="n_mqtt_host"></div>
 <div><label>MQTT port</label><input id="n_mqtt_port" type="number"></div>
 <div><label>MQTT user</label><input id="n_mqtt_user"></div>
-<div><label>MQTT password (để trống = giữ)</label><input id="n_mqtt_pass" type="password"></div>
+<div><label>MQTT password</label><input id="n_mqtt_pass" type="password" placeholder="để trống = giữ"></div>
 <div><label>Tank ID</label><input id="n_tank_id"></div>
-<div><label>Mật khẩu admin mới (≥ 8, trống = giữ)</label><input id="n_admin_pass" type="password"></div>
+<div><label>Mật khẩu admin mới</label><input id="n_admin_pass" type="password" placeholder="≥ 8 ký tự, trống = giữ"></div>
 </div><div class="row"><button class="sec" onclick="scan()">Quét WiFi</button><button onclick="saveN()">Lưu &amp; khởi động lại</button></div></section>
 <div id="msg"></div>
 <div class="mut">Giữ nút BOOT 5 giây để xoá cấu hình về mặc định.</div>
