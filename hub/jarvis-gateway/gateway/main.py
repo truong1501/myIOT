@@ -24,6 +24,7 @@ import websockets
 import yaml
 
 import gemini_live
+from device_link import DeviceLink, device_features
 from memory import Memory
 from music import Music
 from ms_todo import MsTodo
@@ -103,7 +104,9 @@ class Bridge:
                     "type": "input_audio_buffer.append", "audio": base64.b64encode(message).decode()}))
                 continue
             data = json.loads(message)
-            if data.get("type") == "text":
+            if data.get("type") == "alarm_result" and self.tools.device_link:
+                self.tools.device_link.resolve(data)
+            elif data.get("type") == "text":
                 self.tools.new_turn()
                 self.start_turn()
                 await self.upstream.send(json.dumps({"type": "conversation.item.create", "item": {
@@ -169,6 +172,8 @@ def make_handler(config, env, http_client, memory, music, notes, ms_todo=None, l
         if client.request.path == "/panel":
             await panel_session(client, tools, presence, level)
             return
+        if "alarm" in device_features(client.request):
+            tools.device_link = DeviceLink(client)
         if config.get("provider") == "gemini":
             turns = await gemini_live.run_session(client, config, env, tools, build_instructions(config, tools, learned))
             if learned:

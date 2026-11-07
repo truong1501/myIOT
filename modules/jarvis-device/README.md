@@ -36,6 +36,9 @@ A Vietnamese voice assistant on an ESP32-S3 DevKitC N16R8 with a 240×320 ILI934
 Build output goes to `%LOCALAPPDATA%\myIOT\pio\jarvis-device`. The serial monitor accepts these commands:
 - `c`: calibrate the touch panel.
 - `s`, `say <text>`, `mode <name>`, `face <name>`, `away`: testing.
+- `ring`: play the alarm tone now (stop it with a touch or a click).
+
+**Alarm:** say "Jarvis, đặt báo thức 6 giờ 30 thứ hai đến thứ sáu". When it rings: touch or click stops it, a double-click snoozes it 9 minutes. Details: [docs/design/alarm.md](../../docs/design/alarm.md).
 
 ## PC side
 

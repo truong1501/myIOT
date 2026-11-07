@@ -405,3 +405,31 @@ AquariumHit aquariumHitTest(const AquariumView &view, int x, int y) {
   }
   return {AquariumHitKind::None, -1};
 }
+
+void drawAlarmOverlay(LGFX_Sprite &canvas, const AlarmOverlay &view) {
+  char line[FIT_BYTES + 32];
+  if (view.snoozed) {
+    const int h = 28, y = SCREEN_H - h - 4;
+    canvas.fillRoundRect(MARGIN, y, SCREEN_W - 2 * MARGIN, h, h / 2, COLOR_DIVIDER);
+    snprintf(line, sizeof(line), "Báo lại lúc %s · bấm nút để hủy", view.resumeAt.c_str());
+    putText(canvas, line, SCREEN_W / 2, y + (h - TEXT_H) / 2, textdatum_t::top_center, COLOR_WHITE);
+    return;
+  }
+  const int x = MARGIN, y = 36, w = SCREEN_W - 2 * MARGIN, h = 168;
+  canvas.fillRoundRect(x, y, w, h, 12, COLOR_BLACK);
+  canvas.drawRoundRect(x, y, w, h, 12, COLOR_RED);
+  canvas.drawRoundRect(x + 1, y + 1, w - 2, h - 2, 11, COLOR_RED);
+  canvas.setTextSize(2);
+  putText(canvas, "BÁO THỨC", SCREEN_W / 2, y + 18, textdatum_t::top_center, COLOR_RED);
+  canvas.setTextSize(1);
+  if (view.label.length()) {
+    char fitted[FIT_BYTES];
+    fitText(canvas, view.label.c_str(), w - 2 * MARGIN, fitted, sizeof(fitted));
+    putText(canvas, fitted, SCREEN_W / 2, y + 70, textdatum_t::top_center, COLOR_WHITE);
+  }
+  putText(canvas, "Chạm màn hình hoặc bấm nút: tắt", SCREEN_W / 2, y + 108, textdatum_t::top_center, COLOR_MUTED);
+  if (view.snoozesLeft > 0) {
+    snprintf(line, sizeof(line), "Bấm đúp: báo lại sau 9 phút (còn %d lần)", view.snoozesLeft);
+    putText(canvas, line, SCREEN_W / 2, y + 132, textdatum_t::top_center, COLOR_MUTED);
+  }
+}

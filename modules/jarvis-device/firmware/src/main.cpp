@@ -19,6 +19,7 @@
 #include "face.h"
 #include "gateway_token.h"
 #include "screens.h"
+#include "alarm.h"
 // Wi-Fi, gateway and broker settings: include/secrets.h (copy secrets.example.h; gitignored).
 #include "secrets.h"
 
@@ -423,6 +424,10 @@ void handleGatewayMessage(const uint8_t *payload, size_t length) {
     say("Phien: Jarvis ket thuc\n");
     endRequested = true;
     setPhase(ENDING);
+  } else if (!strcmp(type, "alarm")) {
+    String reply = alarmHandleCommand(doc);
+    gateway.sendTXT(reply);
+    lastActiveMs = millis();
   } else if (!strcmp(type, "error")) {
     const char *message = doc["message"] | "Gateway báo lỗi";
     say("Phien: gateway bao loi: %s\n", message);
@@ -462,7 +467,8 @@ void openSession() {
     failSession("Chưa có Wi-Fi");
     return;
   }
-  static const String headers = "Authorization: Bearer " GATEWAY_TOKEN;
+  // X-Jarvis-Features tells the gateway this client can store alarms (manage_alarm).
+  static const String headers = "Authorization: Bearer " GATEWAY_TOKEN "\r\nX-Jarvis-Features: alarm";
   say("Phien: dang mo\n");
   setText(noticeText, "");
   setText(userText, "");
@@ -1013,6 +1019,16 @@ void pollTouch() {
   int rawX, rawY;
   if (!readTouchRaw(rawX, rawY)) return;
   markPresence();
+  if (alarmRinging()) {  // any touch silences the alarm; the same touch does nothing else
+    if (!touching) {
+      alarmStop();
+      speakerDropRequested = true;
+      screenDirty = true;
+    }
+    touching = true;
+    holdFired = true;
+    return;
+  }
   if (touching) {
     // A long press on the clock also opens the assistant, in case the button's wires come loose.
     if (mode == WORKING && !holdFired && millis() - touchStartedMs > TOUCH_HOLD_MS) {
@@ -1035,6 +1051,12 @@ void pollTouch() {
 void onSingleClick() {
   say("Nut: bam mot lan\n");
   markPresence();
+  if (alarmRinging() || alarmSnoozed()) {  // a click silences the alarm (or cancels the snooze)
+    alarmStop();
+    speakerDropRequested = true;
+    screenDirty = true;
+    return;
+  }
   if (mode == SLEEP || mode == WORKING) {
     setMode(ASSISTANT);
   } else if (mode == ASSISTANT && activeTimers > 0 && !timersWarned) {
@@ -1069,7 +1091,13 @@ void pollButton() {
     firstClickAt = 0;
     say("Nut: bam dup\n");
     markPresence();
-    setMode(AQUARIUM);
+    if (alarmRinging()) {  // double click: snooze 9 minutes
+      alarmSnooze();
+      speakerDropRequested = true;
+      screenDirty = true;
+    } else {
+      setMode(AQUARIUM);
+    }
   } else {
     firstClickAt = millis() | 1;
   }
@@ -1260,6 +1288,10 @@ void pollScreen() {
     return;
   }
   if (mode == WORKING) renderClock();
+  if (mode == WORKING && (alarmRinging() || alarmSnoozed())) {
+    const AlarmOverlay overlay = {alarmSnoozed(), alarmLabel(), alarmResumeAt(), alarmSnoozesLeft()};
+    drawAlarmOverlay(canvas, overlay);
+  }
   if (mode == AQUARIUM) renderAquarium();
   canvas.pushSprite(0, 0);
 }
@@ -1284,6 +1316,8 @@ void handleSerialLine(const String &line) {
       faceOverride = expression;
       faceOverrideUntil = millis() + FACE_TEST_MS;
     }
+  } else if (line == "ring") {  // test the alarm tone without waiting for an alarm
+    alarmTestRing();
   } else if (line == "c") {
     calibrateTouch();
   } else if (line.startsWith("warn ")) {  // shows a water temperature on screen; "warn off" returns to the real one
@@ -1343,6 +1377,7 @@ void setup() {
   if (digitalRead(BUTTON) == LOW) say("Nut: GPIO17 dang thong xuong GND du chua bam, kiem tra lai 2 chan nut\n");
   pinMode(PIR_OUT, INPUT_PULLDOWN);
   dht.begin();
+  alarmBegin();
 
   if (!speakerRing.begin(SPEAKER_RING_BYTES) || !micRing.begin(MIC_RING_BYTES)) say("Am thanh: khong du PSRAM\n");
   setupMicrophone();
@@ -1363,7 +1398,30 @@ void setup() {
   say("San sang. Che do: working\n");
 }
 
+// Alarm: due check, wake the clock screen, and keep about 200 ms of beeps queued for the speaker.
+void pollAlarm() {
+  const AlarmEvent event = alarmPoll();
+  if (event == AlarmEvent::Started) {
+    say("Bao thuc: dang reo\n");
+    if (mode != WORKING) setMode(WORKING);  // closes an open session and turns the screen on
+    screenDirty = true;
+  } else if (event == AlarmEvent::Stopped) {
+    speakerDropRequested = true;
+    screenDirty = true;
+  }
+  if (alarmRinging() || alarmSnoozed()) markPresence();  // keeps the screen from sleeping
+  // A session writes the speaker ring from netTask; never add a second writer while it is open.
+  if (alarmRinging() && !sessionOpen) {
+    static int16_t chunk[480];
+    while (speakerRing.available() < (size_t)SAMPLE_RATE / 5 * 2) {
+      alarmRenderTone(chunk, 480, SAMPLE_RATE);
+      speakerRing.write((const uint8_t *)chunk, sizeof(chunk));
+    }
+  }
+}
+
 void loop() {
+  pollAlarm();
   pollButton();
   pollTouch();
   pollPir();

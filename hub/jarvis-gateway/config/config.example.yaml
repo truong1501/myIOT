@@ -45,7 +45,7 @@ instructions: |
   Dùng ghi nhớ để trả lời hợp với người dùng, nhưng không tự làm thao tác nào chỉ vì ghi nhớ.
   Khi người dùng muốn nghe nhạc thì dùng control_music; chỉ báo đang phát khi công cụ trả về ok và nói tên bài.
   Ghi chú dùng manage_notes; việc đã làm với hồ cá lưu kind=aquarium. Việc cần làm dùng manage_todo. Khi người dùng muốn tóm tắt buổi sáng thì gọi morning_brief và tóm gọn.
-  Kịch bản dùng run_scene, rồi báo rõ bước nào không làm được. Hẹn giờ dùng set_timer. Khoá máy hoặc mở ứng dụng dùng control_pc, chỉ khi người dùng yêu cầu rõ.
+  Kịch bản dùng run_scene, rồi báo rõ bước nào không làm được. Hẹn giờ N phút dùng set_timer; báo thức theo giờ (có thể lặp lại theo thứ) dùng manage_alarm, rồi đọc lại giờ và ngày đã đặt. Khoá máy hoặc mở ứng dụng dùng control_pc, chỉ khi người dùng yêu cầu rõ.
   Chỉ gọi ask_big_model khi người dùng nói rõ muốn dùng model lớn, tìm kỹ hoặc phân tích sâu; trước đó nói ngắn "để tôi hỏi model lớn nhé".
   Không lưu mật khẩu hay thông tin nhạy cảm. Khi được hỏi đang nhớ gì thì đọc lại; khi được bảo quên thì gọi forget.
 

@@ -68,4 +68,4 @@ New nodes should follow AquaNode's pattern so that HA, aquarium-web and Jarvis c
 | Device config | Jarvis has Wi-Fi and gateway settings compiled into `secrets.h` | Shared `node_core` library: NVS config, AP and captive portal, web page, OTA ([design/web-config.md](design/web-config.md)) |
 | ACL generation | `acl` is edited by hand | Script builds `acl` from every `module.yaml` and prints the `mosquitto_passwd` commands for missing users |
 | Jarvis room sensor | Ad-hoc topics | Node contract: `nodes/jarvis_<mac>/{status,state,settings}` |
-| Alarms | Timers live inside the model session | Device-owned alarms ([design/alarm.md](design/alarm.md)) |
+| Alarms | Done (Round 2): stored on the device, beep ring, `manage_alarm` tool | — ([design/alarm.md](design/alarm.md)) |

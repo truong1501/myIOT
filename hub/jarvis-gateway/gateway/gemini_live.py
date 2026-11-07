@@ -63,7 +63,9 @@ class GeminiBridge:
                     "data": base64.b64encode(message).decode(), "mimeType": INPUT_MIME}}}))
                 continue
             data = json.loads(message)
-            if data.get("type") == "text":
+            if data.get("type") == "alarm_result" and self.tools.device_link:
+                self.tools.device_link.resolve(data)
+            elif data.get("type") == "text":
                 self.tools.new_turn()
                 self.answered = False
                 await self.upstream.send(json.dumps({"realtimeInput": {"text": data["text"]}}))

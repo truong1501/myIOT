@@ -28,6 +28,16 @@ struct ClockView {
 
 void drawClockScreen(LGFX_Sprite &canvas, const ClockView &view);
 
+// Drawn over the clock while an alarm rings (big box) or is snoozed (small bar at the bottom).
+struct AlarmOverlay {
+  bool snoozed;     // false: ringing
+  String label;     // may be empty
+  String resumeAt;  // "06:39" while snoozed
+  int snoozesLeft;  // shown in the ringing hint
+};
+
+void drawAlarmOverlay(LGFX_Sprite &canvas, const AlarmOverlay &view);
+
 struct AquariumDevice {
   String entityId;
   String name;

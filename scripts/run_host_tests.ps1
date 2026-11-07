@@ -1,4 +1,4 @@
-# Build and run the AquaNode pure-logic tests on the PC (no board needed).
+# Build and run the firmware pure-logic tests on the PC (no board needed): AquaNode + Jarvis alarm.
 # Uses g++ if it is on PATH, otherwise MSVC (Visual Studio "Desktop development with C++").
 # ArduinoJson comes from the PlatformIO libdeps; run "scripts\flash.cmd aquarium -BuildOnly" once first.
 #
@@ -18,8 +18,11 @@ if (-not (Test-Path $Json)) {
 }
 if (-not (Test-Path $Json)) { throw "ArduinoJson still missing at $Json" }
 
-$Tests = "test_control", "test_distance", "test_mqtt"
-$Include = Join-Path $Fw "include"
+$JarvisFw = Join-Path $Root "modules\jarvis-device\firmware"
+$Tests = @(
+    @{ Dir = $Fw; Name = "test_control" }, @{ Dir = $Fw; Name = "test_distance" }, @{ Dir = $Fw; Name = "test_mqtt" },
+    @{ Dir = $JarvisFw; Name = "test_alarm" }
+)
 $Gpp = (Get-Command g++ -ErrorAction SilentlyContinue).Source
 
 if (-not $Gpp) {
@@ -30,8 +33,10 @@ if (-not $Gpp) {
 }
 
 $Failed = 0
-foreach ($T in $Tests) {
-    $Src = Join-Path $Fw "test\$T.cpp"
+foreach ($Test in $Tests) {
+    $T = $Test.Name
+    $Include = Join-Path $Test.Dir "include"
+    $Src = Join-Path $Test.Dir "test\$T.cpp"
     $Exe = Join-Path $Out "$T.exe"
     if ($Gpp) {
         & $Gpp -std=c++17 -O1 -I $Include -I $Json -o $Exe $Src

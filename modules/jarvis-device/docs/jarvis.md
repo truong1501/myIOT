@@ -59,10 +59,10 @@ The device runs four FreeRTOS tasks, pinned to cores:
 | Home Assistant | `control_device` (allowlist only; turning off a `critical` device needs a spoken confirmation), `get_device_state`, `run_scene` |
 | Info | `get_time`, `get_weather` (Open-Meteo), `get_gold_price` (vang.today), `web_search` (OpenAI Responses), `ask_big_model` (Gemini Flash, 20 calls a day) |
 | Personal | `remember` / `list_memories` / `forget` (`data/memory.json`), `manage_notes` (`kind=aquarium` is the aquarium journal), `manage_todo` (HA todo or Microsoft To Do), `manage_calendar` (HA Google Calendar), `morning_brief` |
-| Device | `set_face`, `show_aquarium_screen`, `set_timer` (at most 5; up to 24 h), `end_session` |
+| Device | `set_face`, `show_aquarium_screen`, `set_timer` (at most 5; up to 24 h; lives in the session), `manage_alarm` (stored on the device, rings with a beep; see [design/alarm.md](../../../docs/design/alarm.md)), `end_session` |
 | PC | `control_music` (yt-dlp search, then the PC agent plays it), `control_pc` (lock, open an allowlisted app) |
 
-> **Timers live inside the model session.** `set_timer` is an asyncio task. Closing the session cancels it, so the device warns before closing while a timer is active. That is why the alarm design moves alarms to the device: [docs/design/alarm.md](../../../docs/design/alarm.md).
+> **Timers vs alarms.** `set_timer` lives inside the model session, so closing the session cancels it. Alarms (`manage_alarm`) are stored in the device's NVS and ring from its own clock, even with the Pi off: [design/alarm.md](../../../docs/design/alarm.md).
 
 ## Panel link (`/panel`)
 

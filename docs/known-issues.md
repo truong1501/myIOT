@@ -19,7 +19,7 @@ Found during the November 2026 review. None of them blocks normal use.
 
 | Issue | Where | Impact |
 | --- | --- | --- |
-| Timers live in the model session | `gateway/tools.py` `set_timer` | Closing the session cancels them, and the session is billed while it waits. Fix: [design/alarm.md](design/alarm.md) |
+| Timers live in the model session | `gateway/tools.py` `set_timer` | Closing the session cancels them. For clock-time alarms use `manage_alarm`, which is stored on the device ([design/alarm.md](design/alarm.md)) |
 | Hardcoded hub IPs | `secrets.h` `GATEWAY_HOST`, `compose.yaml` defaults, `pc_client.py` default URL | Moving the Pi means rebuilding the firmware. Fix: mDNS + NVS config |
 | No web config / OTA on the device | firmware | Wi-Fi changes need a reflash. Fix: [design/web-config.md](design/web-config.md) |
 | Aquarium logic in the core gateway | `tools.py`, `panel.py` | Can't turn the aquarium off as a module. Fix: gateway plugin ([MODULES.md](MODULES.md)) |

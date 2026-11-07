@@ -19,6 +19,9 @@ VIETNAM = timezone(timedelta(hours=7))
 FACES = ["happy", "sad", "surprised", "love", "excited", "confused", "sleepy", "wink", "playful", "pout", "thinking", "calm",
          "curious", "caring", "crying", "angry", "shy", "proud", "bored", "scared", "dizzy", "laughing"]
 WEEKDAYS = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
+ALARM_LABEL_BYTES = 47  # the device keeps 48 bytes including the terminator
+ALARM_ERRORS = {"FULL": "Đã đủ 10 báo thức, hãy xoá bớt.", "NOT_FOUND": "Không có báo thức này.",
+                "INVALID": "Báo thức không hợp lệ."}
 MAX_EVENTS = 20
 MAX_CALENDAR_DAYS = 31
 MAX_EVENT_TEXT = 100
@@ -209,6 +212,26 @@ DEFINITIONS = [
     },
     {
         "type": "function",
+        "name": "manage_alarm",
+        "description": "Báo thức trên thiết bị Jarvis: reo bằng chuông theo giờ cố định, kể cả khi mất mạng. "
+                       "Dùng cho 'đặt báo thức 6 giờ', 'báo thức thứ hai đến thứ sáu'. Hẹn giờ N phút thì dùng set_timer.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["add", "list", "delete", "toggle"]},
+                "time": {"type": "string", "description": "Giờ reo HH:MM (24 giờ), cho add"},
+                "days": {"type": "array", "items": {"type": "integer"},
+                         "description": "Ngày lặp lại: 1 = thứ hai ... 7 = chủ nhật. Bỏ trống = một lần"},
+                "date": {"type": "string", "description": "Ngày YYYY-MM-DD cho báo thức một lần; bỏ trống = lần tới"},
+                "label": {"type": "string", "description": "Tên ngắn, hiện trên màn hình"},
+                "id": {"type": "integer", "description": "Số báo thức, cho delete và toggle"},
+                "enabled": {"type": "boolean", "description": "Bật hoặc tắt, cho toggle"},
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "type": "function",
         "name": "end_session",
         "description": "Kết thúc phiên trò chuyện, chỉ khi người dùng bảo kết thúc phiên hoặc dừng trò chuyện. Hẹn giờ đang chạy sẽ bị huỷ.",
         "parameters": {"type": "object", "properties": {}},
@@ -298,6 +321,7 @@ class Tools:
         self.requested_mode = None  # the device screen to open when the session ends
         self.requested_face = None  # the provider sends it to the device, then clears it
         self.timers = set()
+        self.device_link = None  # set when the device can store alarms (device_link.DeviceLink)
         self.devices = config.get("devices") or {}
         self.search_model = config["search_model"]
         self.env = env
@@ -325,6 +349,7 @@ class Tools:
             "manage_calendar": bool(self.calendars),
             "run_scene": bool(self.scenes),
             "set_timer": self.announce is not None,
+            "manage_alarm": self.device_link is not None,
             "end_session": self.end_requested is not None,
             "show_aquarium_screen": self.end_requested is not None,
             "set_face": self.end_requested is not None,
@@ -371,6 +396,8 @@ class Tools:
                 result = await self.morning_brief()
             elif name == "run_scene":
                 result = await self.run_scene(args["name"])
+            elif name == "manage_alarm":
+                result = await self.manage_alarm(args)
             elif name == "set_timer":
                 result = await self.set_timer(args["minutes"], args.get("label"))
             elif name == "end_session":
@@ -680,6 +707,37 @@ class Tools:
         task.add_done_callback(self.timers.discard)
         return {"ok": True, "minutes": minutes}
 
+    async def manage_alarm(self, args):
+        """Validates here, then the device stores and rings the alarm (it keeps working without the gateway)."""
+        if self.device_link is None:
+            return {"error": "Thiết bị này không đặt được báo thức."}
+        action = args.get("action")
+        message = {"type": "alarm", "op": action}
+        if action == "add":
+            parsed = parse_alarm(args, datetime.now(VIETNAM))
+            if "error" in parsed:
+                return parsed
+            message.update(parsed)
+        elif action in ("delete", "toggle"):
+            alarm_id = args.get("id")
+            if isinstance(alarm_id, bool) or not isinstance(alarm_id, int) or not 1 <= alarm_id <= 99:
+                return {"error": "Cần số báo thức hợp lệ."}
+            message["id"] = alarm_id
+            if action == "toggle":
+                message["enabled"] = bool(args.get("enabled", True))
+        elif action != "list":
+            return {"error": "Hành động không hợp lệ."}
+        try:
+            reply = await self.device_link.request(message)
+        except asyncio.TimeoutError:
+            return {"error": "Thiết bị không phản hồi."}
+        result = {"ok": bool(reply.get("ok")), "bao_thuc": [describe_alarm(a) for a in reply.get("alarms", [])]}
+        if not reply.get("ok"):
+            result["error"] = ALARM_ERRORS.get(reply.get("error"), "Thiết bị từ chối.")
+        if reply.get("id"):
+            result["so_moi"] = reply["id"]
+        return result
+
     def cancel_timers(self):
         for task in list(self.timers):
             task.cancel()
@@ -719,3 +777,50 @@ class Tools:
         texts = [part["text"] for item in resp.json()["output"] if item["type"] == "message"
                  for part in item["content"] if part["type"] == "output_text"]
         return {"result": clean_for_speech(" ".join(texts))}
+
+
+def fit_utf8(text, limit):
+    data = text.encode("utf-8")[:limit]
+    return data.decode("utf-8", errors="ignore")
+
+
+def parse_alarm(args, now):
+    """add -> {hh, mm, days (bit0 = Monday), date (yyyymmdd, 0 when repeating), label} or {"error"}."""
+    match = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(args.get("time") or ""))
+    if not match or int(match[1]) > 23 or int(match[2]) > 59:
+        return {"error": "Giờ phải có dạng HH:MM, ví dụ 06:30."}
+    hh, mm = int(match[1]), int(match[2])
+    label = fit_utf8(" ".join(str(args.get("label") or "").split()), ALARM_LABEL_BYTES)
+    days = args.get("days") or []
+    if days:
+        if not isinstance(days, list) or any(isinstance(d, bool) or not isinstance(d, int) or not 1 <= d <= 7 for d in days):
+            return {"error": "Ngày lặp lại phải từ 1 (thứ hai) đến 7 (chủ nhật)."}
+        mask = sum(1 << (d - 1) for d in set(days))
+        return {"hh": hh, "mm": mm, "days": mask, "date": 0, "label": label}
+    if args.get("date"):
+        try:
+            day = datetime.strptime(str(args["date"]), "%Y-%m-%d").date()
+        except ValueError:
+            return {"error": "Ngày phải có dạng YYYY-MM-DD."}
+    else:
+        day = now.date() if (hh, mm) > (now.hour, now.minute) else now.date() + timedelta(days=1)
+    if datetime(day.year, day.month, day.day, hh, mm, tzinfo=VIETNAM) <= now:
+        return {"error": "Thời điểm này đã qua."}
+    return {"hh": hh, "mm": mm, "days": 0, "date": day.year * 10000 + day.month * 100 + day.day, "label": label}
+
+
+def describe_days(mask):
+    if mask == 0x7F:
+        return "hằng ngày"
+    if mask == 0x1F:
+        return "thứ hai đến thứ sáu"
+    if mask == 0x60:
+        return "cuối tuần"
+    return ", ".join(WEEKDAYS[i] for i in range(7) if mask & (1 << i))
+
+
+def describe_alarm(alarm):
+    date = alarm.get("date") or 0
+    when = describe_days(alarm.get("days", 0)) if alarm.get("days") else f"một lần, ngày {date % 100}/{date // 100 % 100}/{date // 10000}"
+    return {"so": alarm.get("id"), "gio": alarm.get("time"), "lap_lai": when, "bat": bool(alarm.get("enabled")),
+            "ten": alarm.get("label", "")}
