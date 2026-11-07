@@ -66,7 +66,7 @@ The device runs four FreeRTOS tasks, pinned to cores:
 
 ## Panel link (`/panel`)
 
-`/panel` is a second WebSocket that **never opens a model session**, so it costs nothing. The device keeps it open in `WORKING` and `AQUARIUM`:
+`/panel` is a second WebSocket that **never opens a model session**, so it costs nothing. The device keeps it open in `WORKING`, `AQUARIUM` and `SLEEP`, and closes it during a voice session (it reopens when the session ends). The gateway logs every `panel open` / `panel closed` with the close code: `1000` is a normal close by the board, `1006` an abrupt drop, `1011` a keepalive timeout:
 
 | Device → gateway | Gateway → device |
 | --- | --- |
@@ -90,7 +90,7 @@ The device runs four FreeRTOS tasks, pinned to cores:
 
 | Failure | Effect |
 | --- | --- |
-| Gateway or Pi down | Clicking shows a connection error, and the clock keeps working. The panel retries every 5 s |
+| Gateway or Pi down | Clicking shows a connection error, and the clock keeps working. The panel link pings every 15 s (two missed pongs = dropped), so a restarted gateway is noticed within ~35 s and the board reconnects (measured: 3 s after a restart). It retries every 5 s |
 | Internet down | The gateway can't reach Gemini/OpenAI, so the session fails. HA tools still work if the session were up |
 | HA down | Device tools return errors, and the model says so |
 | Broker down | Only the room sensor stops; the device keeps retrying every 10 s |

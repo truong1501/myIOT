@@ -216,6 +216,8 @@ async def answer(tools, message, presence=None, level=None):
 
 
 async def panel_session(client, tools, presence=None, level=None):
+    peer = getattr(client, "remote_address", None)
+    log.info("panel open from %s", peer)
     try:
         async for raw in client:
             message = parse_message(raw)
@@ -224,3 +226,8 @@ async def panel_session(client, tools, presence=None, level=None):
                 await client.send(json.dumps(reply, ensure_ascii=False))
     except websockets.ConnectionClosed:
         pass
+    finally:
+        # Why the link dropped (e.g. 1011 "keepalive ping timeout") is the first thing to check when the device
+        # shows the gateway as lost.
+        log.info("panel closed from %s: code=%s reason=%r", peer, getattr(client, "close_code", None),
+                 getattr(client, "close_reason", None))

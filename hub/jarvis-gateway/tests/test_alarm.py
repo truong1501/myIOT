@@ -127,3 +127,20 @@ def test_feature_header_parsing():
     assert device_features(SimpleNamespace(headers={"X-Jarvis-Features": "alarm, other"})) == {"alarm", "other"}
     assert device_features(SimpleNamespace(headers={})) == set()
     assert device_features(SimpleNamespace(path="/")) == set()
+
+
+def test_until_text():
+    from tools import until_text
+    assert until_text({"hh": 13, "mm": 28, "days": 0, "date": 20261109}, NOW) == "6 giờ 28 phút"
+    assert until_text({"hh": 1, "mm": 28, "days": 0, "date": 20261110}, NOW) == "18 giờ 28 phút"
+    assert until_text({"hh": 7, "mm": 1, "days": 0, "date": 20261109}, NOW) == "1 phút"
+    # Repeating Mon-Fri at 06:30, asked on Monday 07:00: next is Tuesday 06:30.
+    assert until_text({"hh": 6, "mm": 30, "days": 0x1F, "date": 0}, NOW) == "23 giờ 30 phút"
+    # Sunday only: 6 days ahead.
+    assert until_text({"hh": 7, "mm": 0, "days": 0x40, "date": 0}, NOW) == "6 ngày"
+
+
+def test_add_reports_time_until_ring():
+    tools, _ = make_tools()
+    result = call(tools, action="add", time="23:59", label="x")
+    assert result["ok"] and "reo_sau" in result

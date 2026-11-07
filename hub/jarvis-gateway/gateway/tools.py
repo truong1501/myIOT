@@ -219,7 +219,7 @@ DEFINITIONS = [
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["add", "list", "delete", "toggle"]},
-                "time": {"type": "string", "description": "Giờ reo HH:MM (24 giờ), cho add"},
+                "time": {"type": "string", "description": "Giờ reo HH:MM (24 giờ), cho add. Nếu người dùng không nói sáng/chiều/tối thì chọn lần gần nhất sắp tới so với giờ hiện tại (gọi get_time nếu chưa biết giờ)"},
                 "days": {"type": "array", "items": {"type": "integer"},
                          "description": "Ngày lặp lại: 1 = thứ hai ... 7 = chủ nhật. Bỏ trống = một lần"},
                 "date": {"type": "string", "description": "Ngày YYYY-MM-DD cho báo thức một lần; bỏ trống = lần tới"},
@@ -736,6 +736,8 @@ class Tools:
             result["error"] = ALARM_ERRORS.get(reply.get("error"), "Thiết bị từ chối.")
         if reply.get("id"):
             result["so_moi"] = reply["id"]
+            if action == "add":
+                result["reo_sau"] = until_text(message, datetime.now(VIETNAM))
         return result
 
     def cancel_timers(self):
@@ -824,3 +826,24 @@ def describe_alarm(alarm):
     when = describe_days(alarm.get("days", 0)) if alarm.get("days") else f"một lần, ngày {date % 100}/{date // 100 % 100}/{date // 10000}"
     return {"so": alarm.get("id"), "gio": alarm.get("time"), "lap_lai": when, "bat": bool(alarm.get("enabled")),
             "ten": alarm.get("label", "")}
+
+
+def until_text(alarm, now):
+    """How long until a new alarm first rings, read back so a wrong AM/PM is caught at once."""
+    hh, mm = alarm["hh"], alarm["mm"]
+    if alarm.get("date"):
+        d = alarm["date"]
+        first = datetime(d // 10000, d // 100 % 100, d % 100, hh, mm, tzinfo=VIETNAM)
+    else:
+        first = None
+        for ahead in range(8):
+            day = now + timedelta(days=ahead)
+            candidate = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if alarm["days"] & (1 << day.weekday()) and candidate > now:
+                first = candidate
+                break
+    minutes = int((first - now).total_seconds() // 60) if first else 0
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    parts = [f"{days} ngày"] * bool(days) + [f"{hours} giờ"] * bool(hours) + [f"{mins} phút"] * (bool(mins) or not (days or hours))
+    return " ".join(parts)

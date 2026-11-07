@@ -54,6 +54,8 @@ const uint32_t PENDING_MS = 6000;  // how long a pressed button waits for Home A
 const uint32_t PENDING_CHECK_FIRST_MS = 1000, PENDING_CHECK_SECOND_MS = 3000;
 const float WATER_MIN_C = 25, WATER_MAX_C = 29;
 const uint32_t PANEL_RETRY_MS = 5000;
+const uint32_t PANEL_PING_MS = 15000, PANEL_PONG_TIMEOUT_MS = 3000;
+const uint8_t PANEL_MISSED_PONGS = 2;
 const uint32_t TODAY_REFRESH_MS = 60000;  // a task ticked off in the To Do app should leave the screen soon
 
 const int SAMPLE_RATE = 24000;
@@ -653,6 +655,9 @@ void pollPanel() {
       panelSocket.setExtraHeaders(headers.c_str());
       panelSocket.onEvent(onPanelEvent);
       panelSocket.setReconnectInterval(PANEL_RETRY_MS);
+      // Without a heartbeat a link the gateway already closed (restart, NAT timeout) looks alive until the next
+      // send, up to a minute later. Ping every 15 s; two missed pongs drop it so it reconnects at once.
+      panelSocket.enableHeartbeat(PANEL_PING_MS, PANEL_PONG_TIMEOUT_MS, PANEL_MISSED_PONGS);
       panelSocket.begin(GATEWAY_HOST, GATEWAY_PORT, "/panel");
     } else {
       panelSocket.disconnect();
