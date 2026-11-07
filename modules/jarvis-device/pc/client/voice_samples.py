@@ -11,9 +11,10 @@ from pathlib import Path
 
 import websockets
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gateway"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "hub" / "jarvis-gateway" / "gateway"))
 from gemini_live import URL
 from main import load_config, load_env
+sys.path.insert(1, str(Path(__file__).resolve().parents[4] / "hub" / "jarvis-gateway" / "tools"))  # bench_latency helpers
 
 from bench_latency import RESULTS, save_wav
 

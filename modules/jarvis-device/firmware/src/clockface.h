@@ -1,4 +1,5 @@
-// Big rounded clock digits in the style of the iPhone's StandBy screen, drawn from strokes rather than a font.#pragma once
+// Big rounded clock digits in the style of the iPhone's StandBy screen, drawn from strokes rather than a font.
+#pragma once
 #include <LovyanGFX.hpp>
 
 // Draws HH:MM centred on x, with its top edge at y. Costly, so the picture is kept until the time or colour changes.

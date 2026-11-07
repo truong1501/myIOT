@@ -1,7 +1,7 @@
-"""Measure STT -> LLM -> TTS latency for Vietnamese. Keys come from ~/.ai_api.env.
+"""Measure STT -> LLM -> TTS latency for Vietnamese. Keys come from ~/.jarvis.env.
 
-Usage: python tests/bench_latency.py [--rounds 3] [--llm-only] [--speech soniox|openai] [--providers openai,gemini]
-Results and sample audio are written to tests/results/.
+Usage: python tools/bench_latency.py [--rounds 3] [--llm-only] [--speech soniox|openai] [--providers openai,gemini]
+Results and sample audio are written to tools/results/ (gitignored).
 """
 import argparse
 import array
@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 import websockets
 
-ENV_FILE = Path.home() / ".ai_api.env"
+ENV_FILE = Path.home() / ".jarvis.env"
 RESULTS = Path(__file__).parent / "results"
 RATE = 16000
 FRAME_BYTES = RATE * 2 // 50  # 20 ms of 16-bit mono

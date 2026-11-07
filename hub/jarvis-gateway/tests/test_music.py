@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "pc_agent"))
+sys.path.insert(0, str(ROOT.parent.parent / "modules" / "jarvis-device" / "pc" / "agent"))
 sys.path.insert(0, str(ROOT / "gateway"))
 from music import Music
 from music_agent import VK_MEDIA_PLAY_PAUSE, VK_VOLUME_UP, Player, make_handler

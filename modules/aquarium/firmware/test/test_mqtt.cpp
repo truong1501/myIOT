@@ -48,18 +48,18 @@ int main() {
     assert(write_water_telemetry(output, sizeof(output), water, "bench_01", "boot_01"));
     assert(!deserializeJson(doc, output) && doc["error_code"] == "SENSOR_NOT_FOUND");
 
-    // Discovery: legacy unique IDs kept, every entity fits the 1280-byte MQTT buffer.
+    // Discovery: unique IDs <device>_<key>, every entity fits the 1280-byte MQTT buffer.
     const uint32_t expire = expire_after_seconds(10);
     for (const auto& s : kDiscoveryEntities) {
-        assert(write_discovery(output, sizeof(output), "hcsr04_0123456789ab", "aquarium/v1/tank_01/nodes/x/state",
+        assert(write_discovery(output, sizeof(output), "aquanode_0123456789ab", "aquarium/v1/tank_01/nodes/x/state",
                                s, expire, "aquarium/v1/tank_01/nodes/x/set/key"));
         assert(strlen(output) + 80 < 1280);
         assert(!deserializeJson(doc, output));
-        assert(doc["device"]["identifiers"][0] == "hcsr04_0123456789ab");
+        assert(doc["device"]["identifiers"][0] == "aquanode_0123456789ab");
     }
-    assert(write_discovery(output, sizeof(output), "bench_01", "t/dist", spec("raw"), expire));
+    assert(write_discovery(output, sizeof(output), "bench_01", "t/dist", spec("distance_raw"), expire));
     assert(!deserializeJson(doc, output));
-    assert(doc["unique_id"] == "bench_01_raw" && doc["value_template"] == "{{ value_json.raw_cm }}");
+    assert(doc["unique_id"] == "bench_01_distance_raw" && doc["default_entity_id"] == "sensor.aquanode_distance_raw" && doc["value_template"] == "{{ value_json.raw_cm }}");
     assert(doc["expire_after"] == 60 && doc["state_class"] == "measurement" && doc["command_topic"].isNull());
     assert(write_discovery(output, sizeof(output), "bench_01", "t/water", spec("water_temperature"), expire));
     assert(!deserializeJson(doc, output) && doc["unique_id"] == "bench_01_water_temperature");
@@ -71,6 +71,6 @@ int main() {
     assert(doc["command_topic"] == "t/set/pump_in" && doc["max"] == 100 && doc["expire_after"].isNull());
     assert(write_discovery(output, sizeof(output), "bench_01", "t/state", spec("overflow"), expire));
     assert(!deserializeJson(doc, output) && doc["device_class"] == "problem" && doc["state_class"].isNull());
-    assert(!write_discovery(output, 4, "bench_01", "t/state", spec("raw"), expire));
+    assert(!write_discovery(output, 4, "bench_01", "t/state", spec("distance_raw"), expire));
     puts("PASS: telemetry JSON, faults, discovery entities (sensor/binary_sensor/number), buffer bounds");
 }

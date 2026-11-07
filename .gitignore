@@ -29,3 +29,6 @@ YoloUNO_PlatformIO_template/
 # Large generated audio from benchmarks
 *.wav
 *.m4a
+
+# Old pc_agent copy, locked while the running music agent uses it; deleted in the PC migration step
+RaspberryPi/

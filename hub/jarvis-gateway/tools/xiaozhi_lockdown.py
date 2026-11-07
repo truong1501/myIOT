@@ -2,7 +2,7 @@
 
 Run once before the client's first start, with the client's Python, from its folder:
   cd ~/xiaozhi-test
-  XIAOZHI_DATA_DIR=~/xiaozhi-test-data ~/xiaozhi-test-venv/Scripts/python.exe <path>/tests/xiaozhi_lockdown.py
+  XIAOZHI_DATA_DIR=~/xiaozhi-test-data ~/xiaozhi-test-venv/Scripts/python.exe <path>/tools/xiaozhi_lockdown.py
 """
 import re
 import sys

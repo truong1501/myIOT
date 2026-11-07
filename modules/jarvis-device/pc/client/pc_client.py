@@ -1,6 +1,6 @@
 """Talk to the gateway with the PC microphone and speakers. Press Ctrl+C to stop.
 
-Usage: python tests/pc_client.py [--wake] [--idle SECONDS] [--barge-in] [--list] [--mic N] [--speaker N]
+Usage: python modules/jarvis-device/pc/client/pc_client.py [--wake] [--idle SECONDS] [--barge-in] [--list] [--mic N] [--speaker N]
 Without --barge-in the mic is muted during playback so the speakers do not trigger it.
 Use --barge-in with a headset to interrupt the assistant by talking.
 With --idle it stops after that many seconds of silence; saying "kết thúc phiên" stops it at once.
@@ -9,13 +9,16 @@ With --wake it sleeps until "Hey Jarvis" and goes back to sleep instead of stopp
 import argparse
 import asyncio
 import json
+import sys
 import threading
 import time
+from pathlib import Path
 import winsound
 
 import sounddevice as sd
 import websockets
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "hub" / "jarvis-gateway" / "tools"))  # bench_latency helpers
 from bench_latency import load_env
 
 RATE = 24000

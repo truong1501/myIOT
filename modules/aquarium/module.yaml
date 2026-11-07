@@ -1,0 +1,24 @@
+# Module manifest (descriptive for now; see docs/MODULES.md).
+name: aquarium
+description: AquaNode tank controller (water level, temperature, overflow, 2 pumps, fan, water change) + web dashboard
+standalone: true            # control loop and safety run on the ESP32; local web on :80; AP fallback
+firmware:
+  dir: firmware
+  env: yolo_uno
+  board: yolo_uno           # shared/boards/yolo_uno.json
+mqtt:
+  users: [aquanode_01, aquarium_web]
+  topics: aquarium/v1/<tank_id>/#
+hub_services:
+  - web/compose.yaml        # deployed to ~/hub/aquarium-web, container aquarium-web-web-1
+gateway_plugin: planned     # show_aquarium_screen, aquarium journal, DailyLevel still live in the core gateway
+ha_entities:
+  - sensor.aquanode_distance_raw
+  - sensor.aquanode_distance_median
+  - sensor.aquanode_water_temperature
+  - sensor.aquanode_level_mv
+  - binary_sensor.aquanode_overflow
+  - sensor.aquanode_fan
+  - sensor.aquanode_water_change
+  - number.aquanode_pump_in
+  - number.aquanode_pump_out

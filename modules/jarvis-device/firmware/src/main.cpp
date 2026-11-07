@@ -19,9 +19,8 @@
 #include "face.h"
 #include "gateway_token.h"
 #include "screens.h"
-// Wi-Fi and broker address stay in one place, in environment_node's secrets.h.
-#include "../../../../../environment_node/include/secrets.h"
-#include "../../bringup/include/mqtt_secrets.h"
+// Wi-Fi, gateway and broker settings: include/secrets.h (copy secrets.example.h; gitignored).
+#include "secrets.h"
 
 const int MIC_WS = 4, MIC_SCK = 5, MIC_SD = 6;
 const int AMP_DIN = 7, AMP_BCLK = 15, AMP_LRC = 16;
@@ -31,7 +30,7 @@ const int BUTTON = 17;
 const int DHT_DATA = 18;
 const int PIR_OUT = 13;
 
-const char *const GATEWAY_HOST = "192.168.1.7";
+const char *const GATEWAY_HOST = settings::GATEWAY_HOST;
 const int GATEWAY_PORT = 8765;
 const uint32_t CONNECT_TIMEOUT_MS = 10000;
 const uint32_t IDLE_CLOSE_MS = 5 * 60000;
@@ -80,8 +79,7 @@ const int TOUCH_TARGET_INSET = 20;
 const int TOUCH_SAMPLES = 5;
 const int TOUCH_MIN_PRESSURE = 400;  // below this the X and Y readings are not a real position
 
-// environment_node owns aquarium/.../telemetry/environment; this board reports the room under its own names.
-const char *const MQTT_USER = "jarvis_01";
+// This board reports the room under its own topic names, separate from the aquarium node.
 const char *const TELEMETRY_TOPIC = "aquarium/v1/tank_01/telemetry/room_environment";
 const char *const STATUS_TOPIC = "aquarium/v1/tank_01/nodes/jarvis/status";
 const uint32_t MQTT_PUBLISH_MS = 60000;
@@ -752,7 +750,7 @@ bool publishReading() {
   static uint32_t seq = 0;
   char payload[200];
   StaticJsonDocument<200> doc;
-  doc["device_id"] = MQTT_USER;
+  doc["device_id"] = settings::MQTT_USER;
   doc["seq"] = seq++;
   doc["uptime_ms"] = (uint64_t)(esp_timer_get_time() / 1000);
   doc["air_temp_c"] = (float)roomTemperature;
@@ -764,7 +762,7 @@ bool publishReading() {
 
 void mqttTask(void *) {
   IPAddress broker;
-  if (!broker.fromString(settings::MQTT_HOST) || !JARVIS_MQTT_PASSWORD[0]) {
+  if (!broker.fromString(settings::MQTT_HOST) || !settings::MQTT_PASSWORD[0]) {
     say("MQTT: bo qua, thieu mat khau hoac dia chi broker\n");
     vTaskDelete(nullptr);
   }
@@ -783,7 +781,7 @@ void mqttTask(void *) {
     if (!mqtt.connected()) {
       mqttConnected = false;
       screenDirty = true;
-      if (!mqtt.connect(clientId, MQTT_USER, JARVIS_MQTT_PASSWORD, STATUS_TOPIC, 1, true, "offline")) {
+      if (!mqtt.connect(clientId, settings::MQTT_USER, settings::MQTT_PASSWORD, STATUS_TOPIC, 1, true, "offline")) {
         say("MQTT: khong ket noi duoc, state=%d\n", mqtt.state());
         vTaskDelay(pdMS_TO_TICKS(MQTT_RETRY_MS));
         continue;

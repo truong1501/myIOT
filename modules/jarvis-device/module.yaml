@@ -1,0 +1,22 @@
+# Module manifest (descriptive for now; see docs/MODULES.md).
+name: jarvis-device
+description: Vietnamese voice assistant device (mic, speaker, touch screen, button, PIR, DHT22) + PC agent/client
+standalone: false           # voice needs a reachable jarvis-gateway (Pi, PC or VPS); clock works offline
+firmware:
+  dir: firmware
+  env: jarvis
+  board: esp32-s3-devkitc-1 # stock PlatformIO board, N16R8 (16 MB flash, 8 MB PSRAM)
+mqtt:
+  users: [jarvis_01]
+  topics:
+    - aquarium/v1/<tank_id>/telemetry/room_environment
+    - aquarium/v1/<tank_id>/nodes/jarvis/status
+hub_services:
+  - ../../hub/jarvis-gateway/compose.yaml   # core hub service; the device is its main client
+gateway_plugin: none        # the gateway is this module's backend
+pc:
+  agent: pc/agent           # music / lock / open app over HTTP :8766 (Tailscale)
+  client: pc/client         # talk to Jarvis from the PC mic (Jarvis.bat)
+ha_entities:
+  - sensor.jarvis_room_temperature
+  - sensor.jarvis_room_humidity

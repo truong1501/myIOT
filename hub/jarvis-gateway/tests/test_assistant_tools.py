@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "gateway"))
-sys.path.insert(0, str(ROOT / "pc_agent"))
+sys.path.insert(0, str(ROOT.parent.parent / "modules" / "jarvis-device" / "pc" / "agent"))
 from music import Music
 from ms_todo import MsTodo
 from music_agent import Player

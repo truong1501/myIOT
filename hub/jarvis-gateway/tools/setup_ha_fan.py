@@ -1,6 +1,6 @@
 """Create or update the aquarium fan automation in Home Assistant. It runs there, without AI or the gateway.
 
-Usage: python tests/setup_ha_fan.py [--on 27.8] [--off 26]
+Usage: python tools/setup_ha_fan.py [--on 27.8] [--off 26]
 """
 import argparse
 import sys
@@ -11,9 +11,9 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gateway"))
 from main import load_env
 
-SENSOR = "sensor.hc_sr04_bench_water_temperature"
+SENSOR = "sensor.aquanode_water_temperature"
 FAN = "switch.aquarium_socket_outlet_4"
-AUTOMATION_ID = "ai_api_aquarium_fan"
+AUTOMATION_ID = "jarvis_aquarium_fan"
 # A broken temperature probe can report values like 85 or -127; those must not move the fan.
 LOWEST_REAL = 10
 HIGHEST_REAL = 45
@@ -23,7 +23,7 @@ def build(on, off):
     hot = {"entity_id": SENSOR, "above": on, "below": HIGHEST_REAL}
     cool = {"entity_id": SENSOR, "above": LOWEST_REAL, "below": off}
     return {
-        "alias": "Quạt hồ cá theo nhiệt độ (AI_API)",
+        "alias": "Quạt hồ cá theo nhiệt độ (Jarvis)",
         "description": f"Bật quạt trên {on} °C, tắt dưới {off} °C.",
         "mode": "single",
         "triggers": [

@@ -1,6 +1,6 @@
 """List Home Assistant switches and sensors, to help fill `devices` in config/config.yaml.
 
-Usage: python tests/list_ha_entities.py
+Usage: python tools/list_ha_entities.py
 """
 import sys
 from pathlib import Path

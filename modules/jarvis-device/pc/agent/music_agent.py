@@ -1,10 +1,10 @@
 """Small PC service: opens YouTube, presses media keys, locks the PC and opens listed apps when the Pi asks.
 
 All decisions live on the Pi. This only accepts a video id and fixed actions, never a URL or a command.
-Apps must be listed in pc_agent/apps.json. Restart this program after editing that file.
+Apps must be listed in apps.json next to this file. Restart this program after editing that file.
 It listens on the Tailscale address and uses the browser, speakers and volume of this PC.
-Usage: python pc_agent/music_agent.py [--dry-run]
-Needs MUSIC_AGENT_TOKEN in ~/.ai_api.env. Uses the standard library only.
+Usage: python modules/jarvis-device/pc/agent/music_agent.py [--dry-run]
+Needs MUSIC_AGENT_TOKEN in ~/.jarvis.env. Uses the standard library only.
 """
 import argparse
 import ctypes
@@ -19,7 +19,7 @@ from pathlib import Path
 PORT = 8766
 MAX_BODY = 4096
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
-ENV_FILE = Path.home() / ".ai_api.env"
+ENV_FILE = Path.home() / ".jarvis.env"
 APPS_FILE = Path(__file__).with_name("apps.json")
 
 VK_VOLUME_DOWN = 0xAE
@@ -137,7 +137,7 @@ def load_token():
     for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
         if line.startswith("MUSIC_AGENT_TOKEN="):
             return line.split("=", 1)[1].strip()
-    raise SystemExit("MUSIC_AGENT_TOKEN is missing from ~/.ai_api.env")
+    raise SystemExit("MUSIC_AGENT_TOKEN is missing from ~/.jarvis.env")
 
 
 def main():

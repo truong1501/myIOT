@@ -1,6 +1,6 @@
 """Create or update the aquarium alert in Home Assistant. It runs there, without AI or Internet model calls.
 
-Usage: python tests/setup_ha_alerts.py [--notify notify.mobile_app_google_bing] [--low 22] [--high 31]
+Usage: python tools/setup_ha_alerts.py [--notify notify.mobile_app_google_bing] [--low 22] [--high 31]
 """
 import argparse
 import sys
@@ -11,14 +11,14 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "gateway"))
 from main import load_env
 
-SENSOR = "sensor.hc_sr04_bench_water_temperature"
-AUTOMATION_ID = "ai_api_aquarium_alert"
+SENSOR = "sensor.aquanode_water_temperature"
+AUTOMATION_ID = "jarvis_aquarium_alert"
 
 
 def build(notify, low, high):
     message = "{{ states('" + SENSOR + "') }} °C"
     return {
-        "alias": "Cảnh báo hồ cá (AI_API)",
+        "alias": "Cảnh báo hồ cá (Jarvis)",
         "description": "Báo khi nhiệt độ nước ra ngoài ngưỡng hoặc cảm biến mất tín hiệu.",
         "mode": "single",
         "triggers": [

@@ -1,7 +1,7 @@
 """Measure OpenAI Realtime speech-to-speech latency using the WAV samples from bench_latency.py.
 
-Usage: python tests/bench_latency.py --speech openai --providers openai   (creates the samples)
-       python tests/bench_realtime.py
+Usage: python tools/bench_latency.py --speech openai --providers openai   (creates the samples)
+       python tools/bench_realtime.py
 """
 import asyncio
 import base64

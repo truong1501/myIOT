@@ -76,7 +76,7 @@ inline bool write_water_telemetry(char* output, size_t capacity, const WaterSamp
 // One Home Assistant MQTT Discovery entity.
 struct DiscoverySpec {
     const char* component;       // "sensor" | "binary_sensor" | "number"
-    const char* key;             // unique_id suffix and discovery object id
+    const char* key;             // unique_id suffix, discovery object id, entity id suffix
     const char* name;
     const char* value_template;
     const char* unit;            // nullable
@@ -84,10 +84,10 @@ struct DiscoverySpec {
     bool from_state;             // true: node state topic, false: telemetry topic
 };
 
-// Unique IDs <device>_raw/_median/_water_temperature are kept from the bench firmware.
+// Unique IDs are <device_id>_<key>; Home Assistant entity ids are <component>.aquanode_<key>.
 constexpr DiscoverySpec kDiscoveryEntities[] = {
-    {"sensor", "raw", "Distance raw", "{{ value_json.raw_cm }}", "cm", "distance", false},
-    {"sensor", "median", "Distance median", "{{ value_json.median_cm }}", "cm", "distance", false},
+    {"sensor", "distance_raw", "Distance raw", "{{ value_json.raw_cm }}", "cm", "distance", false},
+    {"sensor", "distance_median", "Distance median", "{{ value_json.median_cm }}", "cm", "distance", false},
     {"sensor", "water_temperature", "Water temperature", "{{ value_json.water_temperature_c }}",
      "°C", "temperature", false},
     {"sensor", "level_mv", "Overflow probe", "{{ value_json.level_mv }}", "mV", "voltage", true},
@@ -107,6 +107,9 @@ inline bool write_discovery(char* output, size_t capacity, const char* device_id
     snprintf(unique_id, sizeof(unique_id), "%s_%s", device_id, spec.key);
     doc["name"] = spec.name;
     doc["unique_id"] = unique_id;
+    char entity_id[64];
+    snprintf(entity_id, sizeof(entity_id), "%s.aquanode_%s", spec.component, spec.key);
+    doc["default_entity_id"] = entity_id;
     doc["state_topic"] = state_topic;
     doc["value_template"] = spec.value_template;
     if (spec.unit) doc["unit_of_measurement"] = spec.unit;
@@ -128,7 +131,7 @@ inline bool write_discovery(char* output, size_t capacity, const char* device_id
     }
     auto device = doc.createNestedObject("device");
     device.createNestedArray("identifiers").add(device_id);
-    device["name"] = "Aquarium node";
+    device["name"] = "AquaNode";
     device["model"] = "YOLO UNO ESP32-S3 + HY-SRF05 + DS18B20 + 3x D4184";
     if (doc.overflowed() || measureJson(doc) >= capacity) return false;
     serializeJson(doc, output, capacity);

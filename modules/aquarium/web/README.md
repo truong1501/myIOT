@@ -1,53 +1,64 @@
-# Web hồ cá trên Raspberry Pi
+# Aquarium web dashboard (hub service)
 
-Dashboard Flask chạy trong Docker trên Pi (cùng máy với Home Assistant và Mosquitto):
+A Flask + Waitress app that runs in Docker on the Pi, at `~/hub/aquarium-web`. It listens on `<PI_LAN_IP>:8080` and asks for Basic auth (`admin` / `WEB_PASSWORD`).
 
-- Xem nhiệt độ, mực nước, trạng thái chống tràn, quạt, bơm.
-- **Lịch đèn**: giờ bật/tắt cho đèn Tuya (entity `light.*` hoặc `switch.*` trong HA).
-  Lịch chỉ bật/tắt ở **mốc giờ**, nên nếu bạn bật/tắt tay trong HA thì trạng thái đó
-  được giữ tới mốc kế tiếp. Khi khởi động hoặc sửa lịch, trạng thái hiện tại được áp dụng ngay.
-- **Thay nước** theo cm, điều khiển tay, cài đặt hồ (gửi tới ESP32 qua MQTT; ESP32 tự kiểm
-  tra an toàn và trả lý do nếu từ chối).
+What it does:
 
-## Cài đặt (SSH vào Pi)
+- **Live view:** water temperature, water level, overflow, fan and pumps. Data comes from the AquaNode `state`, `settings` and `status` topics.
+- **Light schedule:** on and off times for Tuya lights (HA `light.*` / `switch.*`). It switches only at the scheduled times, so if you flip a light by hand in HA, that state holds until the next scheduled time. On startup, or after you edit the schedule, the current schedule is applied straight away. The schedule is saved in `data/lights.json`, with at most 10 entries.
+- **Water change, manual pumps, tank settings:** each one is sent to the node as an MQTT `set/<name>`. The ESP32 checks safety itself; the dashboard waits up to 4 s for `state.cmd` and shows any refusal reason.
 
-1. Chép thư mục từ PC:
+| Route | Purpose |
+| --- | --- |
+| `GET /`, `GET /api/status` | page, cached node state + schedule |
+| `POST /api/node/control`, `/api/node/water_change`, `/api/node/settings` | commands → `set/*` (200 / 409 refusal / 504 no reply / 503 offline) |
+| `GET /api/ha/lights`, `PUT /api/lights`, `POST /api/lights/switch` | HA light list, save schedule, switch now |
+
+| File | Role |
+| --- | --- |
+| `app.py` | Flask routes, the `NodeStore` cache (threading.Condition), the paho-mqtt client, HA REST calls |
+| `lights.py` | schedule parsing and validation, plus `LightScheduler`, which is edge-triggered and ticks every 20 s |
+| `test_lights.py` | unittest with a fake clock |
+
+## Deploy (from the PC; the Pi is `myraspberry@myraspberry`)
+
+1. Copy the folder:
+
    ```powershell
-   scp -r "C:\Users\nguye\OneDrive\myIOT\aquarium_node\pi_web" PI_USER@192.168.1.7:~/aquarium-web
+   scp -r modules\aquarium\web myraspberry@myraspberry:~/hub/aquarium-web
    ```
-2. Tạo tài khoản MQTT `web_01` và cập nhật ACL (xem [../MQTT.md](../MQTT.md)):
+
+2. Create the broker user `aquarium_web`. The ACL already contains it; see [hub/mosquitto/README.md](../../../hub/mosquitto/README.md#users).
+
+3. Create a Home Assistant long-lived token: **Profile → Security → Long-lived access tokens**.
+
+4. Configure and start the service:
+
    ```bash
-   cd ~/aquarium-mqtt
-   docker run --rm -it --user 0:0 -v "$PWD/config:/mosquitto/config" eclipse-mosquitto:2.0.22 mosquitto_passwd /mosquitto/config/passwords web_01
-   nano config/acl        # thêm các dòng mới như broker/config/acl trên PC
-   docker compose kill -s SIGHUP mosquitto
-   ```
-3. Tạo token Home Assistant: **Profile → Security → Long-lived access tokens → Create**.
-4. Cấu hình và chạy:
-   ```bash
-   cd ~/aquarium-web
-   cp -n .env.example .env && nano .env   # WEB_PASSWORD, MQTT_PASSWORD, HA_TOKEN, PI_LAN_IP
+   cd ~/hub/aquarium-web
+   cp -n .env.example .env && nano .env     # WEB_PASSWORD, MQTT_PASSWORD, HA_TOKEN
    mkdir -p data
    docker compose up -d --build
-   docker compose logs --tail=30 web
+   docker compose logs --tail=30 web        # expect "MQTT connected" and "serving on :8080"
    ```
-   Mong đợi log `MQTT connected` và `serving on :8080`.
-5. Mở `http://192.168.1.7:8080/`, đăng nhập `admin` / `WEB_PASSWORD`.
 
-Container chạy với UID 1000; nếu user trên Pi khác UID 1000 thì `sudo chown 1000 data`.
+5. Open `http://192.168.1.7:8080/`.
 
-## Dùng lần đầu
+The container runs as UID 1000. If your Pi user has a different UID, run `sudo chown 1000 data`.
 
-1. Đổ nước tới mức đầy mong muốn → **Cài đặt hồ → Mức hiện tại = mức đầy**.
-2. Nhúng thử đầu dò tràn vào nước, xem giá trị mV, đặt **Ngưỡng tràn** khoảng giữa
-   giá trị khô và ướt.
-3. **Lịch đèn → Tải danh sách** → chọn đèn → **Thêm** → chỉnh giờ → **Lưu lịch**.
-4. Thử **Chỉ bơm ra 1 cm** và quan sát trước khi thay nước thật.
+The watchdog (`hub/scripts/ensure_containers.sh`) restarts the `aquarium-web-web-1` container if it stops.
+
+## First use
+
+1. Fill the tank to the level you want as "full", then go to **Tank settings → Current level = full**.
+2. Dip the overflow probe in water and read its mV value. Set **Overflow threshold** halfway between the dry and wet readings.
+3. In **Light schedule → Load list**, pick a light, press **Add**, set the times, then **Save schedule**.
+4. Try **Drain only 1 cm** and watch it before you run a real water change.
 
 ## Test
 
 ```bash
-python -m unittest test_lights   # logic lịch đèn
+python -m unittest test_lights
 ```
 
-TCP 1883 và web 8080 không mã hoá: chỉ dùng trong LAN, không mở port ra Internet.
+MQTT on 1883 and the web on 8080 are not encrypted. Keep them on the LAN and don't open these ports to the Internet.

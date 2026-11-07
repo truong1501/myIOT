@@ -1,3 +1,4 @@
+name: jarvis
 services:
   gateway:
     build: .
@@ -13,8 +14,8 @@ services:
       - ./data:/app/data
     # LAN and Tailscale only; no public interface.
     ports:
-      - "192.168.1.7:8765:8765"
-      - "100.114.77.19:8765:8765"
+      - "${PI_LAN_IP:-192.168.1.7}:8765:8765"
+      - "${PI_TAILSCALE_IP:-100.114.77.19}:8765:8765"
     mem_limit: 256m
     logging: &logging
       driver: json-file

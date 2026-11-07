@@ -1,0 +1,12 @@
+{
+  // Open this file in VS Code (File > Open Workspace from File). Each firmware folder is its own
+  // PlatformIO project, so the PIO sidebar lists both and Build / Upload / Monitor work per project.
+  "folders": [
+    { "name": "myIOT (root)", "path": "." },
+    { "name": "firmware: aquarium", "path": "modules/aquarium/firmware" },
+    { "name": "firmware: jarvis-device", "path": "modules/jarvis-device/firmware" }
+  ],
+  "settings": {
+    "files.exclude": { "**/.pio": true, "**/__pycache__": true, "**/.pytest_cache": true }
+  }
+}

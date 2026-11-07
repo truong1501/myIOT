@@ -135,7 +135,7 @@ bool connect_broker() {
 
 void mqtt_begin() {
     const uint64_t mac = ESP.getEfuseMac();
-    snprintf(device_id, sizeof(device_id), "hcsr04_%04lx%08lx",
+    snprintf(device_id, sizeof(device_id), "aquanode_%04lx%08lx",
              static_cast<unsigned long>(mac >> 32), static_cast<unsigned long>(mac));
     snprintf(boot_id, sizeof(boot_id), "%08lx%08lx",
              static_cast<unsigned long>(esp_random()), static_cast<unsigned long>(esp_random()));

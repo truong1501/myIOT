@@ -38,9 +38,9 @@ RATE = 24000
 
 
 def load_env():
-    """Container env wins; ~/.ai_api.env is for running on a PC."""
+    """Container env wins; ~/.jarvis.env is for running on a PC."""
     env = {}
-    path = Path.home() / ".ai_api.env"
+    path = Path.home() / ".jarvis.env"
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):

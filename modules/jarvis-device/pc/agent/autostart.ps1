@@ -1,11 +1,11 @@
 # Starts the music agent at every Windows login, hidden.
 # Also replaces any copy running now, so close nothing by hand.
-# Usage: powershell -ExecutionPolicy Bypass -File pc_agent\autostart.ps1 [-Remove]
+# Usage: powershell -ExecutionPolicy Bypass -File modules\jarvis-device\pc\agent\autostart.ps1 [-Remove]
 param([switch]$Remove)
 
-$Python = Join-Path $HOME ".venvs\ai_api\Scripts\pythonw.exe"
+$Python = Join-Path $HOME ".venvs\jarvis\Scripts\pythonw.exe"
 $Launcher = Join-Path $PSScriptRoot "start_assistant.pyw"
-$Shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\AI Assistant.lnk"
+$Shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\Jarvis agent.lnk"
 
 # The launcher goes first, or it would restart the others.
 foreach ($pattern in "start_assistant", "pc_client\.py", "music_agent\.py") {
@@ -29,4 +29,4 @@ $link.Save()
 
 Start-Sleep -Seconds 2
 Start-Process -FilePath $Python -ArgumentList "`"$Launcher`"" -WorkingDirectory $PSScriptRoot
-Write-Output "Da cai va da chay. Log nam trong $env:LOCALAPPDATA\ai_api"
+Write-Output "Da cai va da chay. Log nam trong $env:LOCALAPPDATA\myIOT\jarvis-agent"

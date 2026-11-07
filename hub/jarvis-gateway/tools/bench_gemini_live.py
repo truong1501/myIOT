@@ -1,6 +1,6 @@
 """Measure Gemini Live with a real recording and read-only tools. Costs a little Gemini credit.
 
-Usage: python tests/bench_gemini_live.py tests/Recording.m4a [--rounds 5] [--model gemini-3.8-live]
+Usage: python tools/bench_gemini_live.py ../../_archive/Recording.m4a [--rounds 5] [--model gemini-3.8-live]
 """
 import argparse
 import asyncio

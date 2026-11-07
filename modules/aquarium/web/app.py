@@ -114,7 +114,7 @@ def on_message(_client, _userdata, msg):
 
 
 mqttc = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"aquarium-web-{TANK_ID}")
-mqttc.username_pw_set(env("MQTT_USER", "web_01"), env("MQTT_PASSWORD"))
+mqttc.username_pw_set(env("MQTT_USER", "aquarium_web"), env("MQTT_PASSWORD"))
 mqttc.on_connect = on_connect
 mqttc.on_disconnect = on_disconnect
 mqttc.on_message = on_message

@@ -1,22 +1,36 @@
-# MQTT
+# MQTT reference
 
-Node giữ kết nối liên tục tới Mosquitto trên Pi (TCP 1883, chỉ LAN), thử lại mỗi 5 s.
-`device_id` = `hcsr04_<MAC>` (giữ tên cũ để không đổi entity trong HA).
-LWT: `nodes/<id>/status` = `offline` (retain), `online` khi kết nối.
+Broker: Mosquitto 2.0.22 on the Pi (`hub/mosquitto`), `<PI_LAN_IP>:1883`, no anonymous access, password file +
+[ACL](../hub/mosquitto/config/acl), no TLS (LAN only). Topic base: `<base>` = `aquarium/v1/<tank_id>`, today
+`aquarium/v1/tank_01`.
 
-## Topics (`<base>` = `aquarium/v1/tank_01`)
+## Broker users
 
-| Topic | Hướng | Retain | Nội dung |
+| User | Owner | May write | May read |
 | --- | --- | --- | --- |
-| `<base>/telemetry/distance/<id>` | node → | Không | raw_cm, median_cm (schema_version 1, như cũ) |
-| `<base>/telemetry/water_temperature/<id>` | node → | Không | water_temperature_c (như cũ) |
-| `<base>/nodes/<id>/status` | node → | Có | online / offline |
-| `<base>/nodes/<id>/state` | node → | Không | Trạng thái đầy đủ, mỗi chu kỳ và khi có thay đổi |
-| `<base>/nodes/<id>/settings` | node → | Có | Cài đặt hồ hiện tại |
-| `<base>/nodes/<id>/set/<name>` | → node | Không | Lệnh, xem dưới |
-| `homeassistant/{sensor,binary_sensor,number}/<id>/<key>/config` | node → | Có | Discovery |
+| `aquanode_01` | AquaNode firmware | `<base>/telemetry/{distance,water_temperature}/+`, `<base>/nodes/+/{status,state,settings}`, HA discovery (sensor, binary_sensor, number) | `<base>/nodes/+/set/+` |
+| `aquarium_web` | aquarium dashboard | `<base>/nodes/+/set/+` | `<base>/#` |
+| `jarvis_01` | Jarvis device | `<base>/telemetry/room_environment`, `<base>/nodes/jarvis/status`, HA sensor discovery | — |
+| `ha_01` | Home Assistant | `homeassistant/status`, `<base>/nodes/+/set/+` | `homeassistant/#`, `<base>/#` |
 
-Chu kỳ gửi mặc định 10 s (`publish_period_s`).
+Add or change a user: [hub/mosquitto/README.md](../hub/mosquitto/README.md#users).
+
+## AquaNode (`device_id` = `aquanode_<mac>`)
+
+The node keeps a persistent connection (keepalive 15 s, retry every 5 s). Its LWT is `nodes/<id>/status` = `offline`,
+retained.
+
+| Topic | Dir | Retain | Payload |
+| --- | --- | --- | --- |
+| `<base>/telemetry/distance/<id>` | node → | no | `{schema_version:1, device_id, boot_id, seq, observed_at_utc:null, uptime_ms, valid, raw_cm, median_cm, error_code}` |
+| `<base>/telemetry/water_temperature/<id>` | node → | no | same envelope + `water_temperature_c` |
+| `<base>/nodes/<id>/status` | node → | yes | `online` / `offline` |
+| `<base>/nodes/<id>/state` | node → | no | full state (below), each period and on change (≥ 250 ms apart) |
+| `<base>/nodes/<id>/settings` | node → | yes | current tank settings |
+| `<base>/nodes/<id>/set/<name>` | → node | no, QoS 1 | command (below) |
+| `homeassistant/<component>/<id>/<key>/config` | node → | yes | discovery for 9 entities |
+
+The publish period comes from `publish_period_s` and defaults to 10 s.
 
 ### state
 
@@ -28,33 +42,49 @@ Chu kỳ gửi mặc định 10 s (`publish_period_s`).
  "cmd":{"seq":3,"name":"water_change","error":null}}
 ```
 
-`cmd` là kết quả lệnh MQTT gần nhất. `error` khác null nghĩa là node từ chối lệnh,
-ví dụ `OVERFLOW`, `FULL_LEVEL_NOT_SET`, `DISTANCE_INVALID`, `BUSY`, `INVALID_SETTINGS`.
+MQTT has no reply, so the node reports each command result in `cmd`:
 
-### Lệnh `set/<name>`
+- `seq` goes up by one for every command.
+- `error` is `null` when the command was accepted. Otherwise it holds a refusal code: `OVERFLOW`, `FULL_LEVEL_NOT_SET`, `DISTANCE_INVALID`, `BUSY`, `BAD_AMOUNT` or `INVALID_SETTINGS`.
+- aquarium-web waits up to 4 s for `seq` to change, then returns 504 `NO_REPLY`.
+
+### Commands `set/<name>`
 
 | name | payload |
 | --- | --- |
-| `pump_in`, `pump_out` | `0`..`100` (%; huỷ chương trình thay nước đang chạy) |
-| `fan` | `0`..`100` (cố định, **được lưu**) hoặc `auto`; tương đương settings `fan_mode` + `fan_fixed_duty` |
+| `pump_in`, `pump_out` | `0`..`100` (% duty; cancels a running water change) |
+| `fan` | `0`..`100` (fixed duty, saved to NVS) or `auto` |
 | `water_change` | `{"action":"change","drain_cm":3,"fill_cm":3}` · `{"action":"drain","cm":3}` · `{"action":"fill","cm":3}` · `{"action":"stop"}` |
-| `settings` | JSON một phần: `fan_on_c`, `fan_full_c`, `fan_min_duty`, `full_distance_cm` (số hoặc `"current"`), `overflow_mv`, `max_phase_s`, `fill_duty`, `drain_duty`, `publish_period_s`, `fan_mode` (`"auto"`/`"fixed"`), `fan_fixed_duty` |
+| `settings` | partial JSON: `fan_on_c`, `fan_full_c`, `fan_min_duty`, `full_distance_cm` (number or `"current"`), `overflow_mv`, `max_phase_s`, `fill_duty`, `drain_duty`, `publish_period_s`, `fan_mode` (`auto`/`fixed`), `fan_fixed_duty` |
 
-## Home Assistant
+### Home Assistant entities
 
-Device **Aquarium node**: Distance raw/median, Water temperature, Overflow probe (mV),
-Overflow (binary), Fan duty, Water change (phase), Pump in / Pump out (number 0–100).
-Unique ID cũ của 3 cảm biến được giữ nguyên.
+Device **AquaNode**. Each entity has `unique_id` `<device_id>_<key>` and `default_entity_id` `<component>.aquanode_<key>`:
 
-## ACL trên Pi
+| Entity | Source |
+| --- | --- |
+| `sensor.aquanode_distance_raw`, `sensor.aquanode_distance_median` | distance telemetry, cm |
+| `sensor.aquanode_water_temperature` | water telemetry, °C |
+| `sensor.aquanode_level_mv` | overflow probe, mV |
+| `binary_sensor.aquanode_overflow` | state |
+| `sensor.aquanode_fan` | fan duty %, read-only |
+| `sensor.aquanode_water_change` | water-change phase |
+| `number.aquanode_pump_in`, `number.aquanode_pump_out` | 0–100 % slider → `set/pump_*` |
 
-File mẫu: [broker/config/acl](broker/config/acl). Cần thêm trên Pi (`~/aquarium-mqtt/config/acl`):
+## Jarvis room sensor (`jarvis_01`)
 
-- `esp32_bench`: write `nodes/+/state`, `nodes/+/settings`, read `nodes/+/set/+`,
-  write `homeassistant/binary_sensor/+/+/config`, `homeassistant/number/+/+/config`.
-- `ha_01`: write `aquarium/v1/tank_01/nodes/+/set/+` (để chỉnh bơm từ HA).
-- Tài khoản mới `web_01` cho web Pi: read `aquarium/v1/tank_01/#`, write `nodes/+/set/+`.
+| Topic | Dir | Retain | Payload |
+| --- | --- | --- | --- |
+| `<base>/telemetry/room_environment` | device → | no | temperature °C, humidity %, every 60 s |
+| `<base>/nodes/jarvis/status` | device → | yes | `online` / `offline` (LWT) |
+| `homeassistant/sensor/<clientId>/<kind>/config` | device → | yes | `sensor.jarvis_room_temperature`, `sensor.jarvis_room_humidity`, `expire_after` 300 |
 
-Khi chưa cập nhật ACL, telemetry cũ vẫn chạy, nhưng state/lệnh bị broker bỏ qua.
-Sau khi sửa: `docker compose kill -s SIGHUP mosquitto` (tạo user mới bằng
-`mosquitto_passwd` như [broker/README.md](broker/README.md) bước 3).
+This does not follow the node contract yet (no `state`/`set`). The plan is in [MODULES.md](MODULES.md).
+
+## Debugging from the Pi
+
+```bash
+cd ~/hub/mosquitto
+docker compose exec mosquitto mosquitto_sub -u ha_01 -P '<password>' -t 'aquarium/v1/tank_01/#' -v
+docker compose logs --since 10m mosquitto | grep -i denied      # ACL problems show up here
+```

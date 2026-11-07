@@ -1,6 +1,6 @@
 """Run a real voice recording through OpenAI STT and Realtime.
 
-Usage: python tests/bench_voice.py tests/Recording.m4a [--rounds 3]
+Usage: python tools/bench_voice.py ../../_archive/Recording.m4a [--rounds 3]
 """
 import argparse
 import array

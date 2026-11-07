@@ -1,6 +1,6 @@
-provider: openai  # gemini or openai
+provider: gemini  # gemini or openai
 gemini_model: gemini-3.8-live
-gemini_voice:  # Empty is the default voice; pick one with tests/voice_samples.py
+gemini_voice:  # Empty is the default voice; pick one with modules/jarvis-device/pc/client/voice_samples.py
 big_model: gemini-3.8-flash
 big_model_daily_limit: 20
 tone: Thân thiện, gần gũi, nói ngắn gọn như một người bạn.
@@ -18,6 +18,8 @@ calendars: {}  # for example calendar.my_email_gmail_com: Lịch chính
 brief_location: Hà Nội
 # Turns a light on when the motion sensor sees someone within these hours; the entity must also be in devices.
 # presence_light: {entity: switch.x, start: "17:00", end: "24:00"}
+# Aquarium module: distance sensor whose daily median change the panel shows as the water level delta.
+# water_level_sensor: sensor.aquanode_distance_median
 
 # Steps: device + action ("on"/"off", keep the quotes), music (search words), or music_action.
 scenes:
@@ -53,9 +55,15 @@ profile: |
 
 # Allowlist: the model can only touch entities listed here.
 # critical: true means turning it off needs a spoken confirmation.
+# readonly: true for sensors. panel: false keeps a device off the aquarium screen;
+# role (water, room_temperature, room_humidity) places a sensor there.
 devices:
   # switch.ho_ca_loc:
   #   name: máy lọc hồ cá
   #   critical: true
   # light.ho_ca:
   #   name: đèn hồ cá
+  # sensor.aquanode_water_temperature:
+  #   name: nhiệt độ nước hồ cá
+  #   readonly: true
+  #   role: water

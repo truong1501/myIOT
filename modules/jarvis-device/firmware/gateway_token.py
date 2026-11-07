@@ -1,9 +1,9 @@
-"""Writes the gateway token from ~/.ai_api.env into a header in the build folder, so it stays out of the project."""
+"""Writes the gateway token from ~/.jarvis.env into a header in the build folder, so it stays out of the project."""
 from pathlib import Path
 
 Import("env")
 
-env_file = Path.home() / ".ai_api.env"
+env_file = Path.home() / ".jarvis.env"
 values = dict(line.split("=", 1) for line in env_file.read_text(encoding="utf-8").splitlines()
               if "=" in line and not line.lstrip().startswith("#"))
 token = values.get("GATEWAY_TOKEN", "").strip().strip('"\'')

@@ -1,5 +1,8 @@
-user esp32_bench
-topic read homeassistant/status
+# Mosquitto ACL for the myIOT hub. One block per broker user; see docs/MQTT.md.
+# Topic base: aquarium/v1/<tank_id> (tank_01 here). Keep this file in sync with each module.yaml (mqtt.users).
+
+# --- modules/aquarium: AquaNode firmware
+user aquanode_01
 topic write aquarium/v1/tank_01/telemetry/distance/+
 topic write aquarium/v1/tank_01/telemetry/water_temperature/+
 topic write aquarium/v1/tank_01/nodes/+/status
@@ -10,19 +13,20 @@ topic write homeassistant/sensor/+/+/config
 topic write homeassistant/binary_sensor/+/+/config
 topic write homeassistant/number/+/+/config
 
-user env_01
-topic read homeassistant/status
-topic read aquarium/v1/tank_01/telemetry/environment
-topic write aquarium/v1/tank_01/telemetry/environment
-topic write aquarium/v1/tank_01/nodes/environment/status
-topic write homeassistant/sensor/+/+/config
-
-user ha_01
-topic read homeassistant/#
-topic write homeassistant/status
+# --- modules/aquarium: web dashboard (hub service)
+user aquarium_web
 topic read aquarium/v1/tank_01/#
 topic write aquarium/v1/tank_01/nodes/+/set/+
 
-user web_01
+# --- modules/jarvis-device: room temperature/humidity sensor
+user jarvis_01
+topic write aquarium/v1/tank_01/telemetry/room_environment
+topic write aquarium/v1/tank_01/nodes/jarvis/status
+topic write homeassistant/sensor/+/+/config
+
+# --- hub: Home Assistant
+user ha_01
+topic read homeassistant/#
+topic write homeassistant/status
 topic read aquarium/v1/tank_01/#
 topic write aquarium/v1/tank_01/nodes/+/set/+

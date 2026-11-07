@@ -1,7 +1,7 @@
 """Runs the music agent hidden, and restarts it if it exits. To talk, open Jarvis.bat.
 
 Started at login by a shortcut in the Windows Startup folder. A restart also covers Tailscale not being up yet.
-Logs are in %LOCALAPPDATA%\\ai_api. Only one copy runs at a time.
+Logs are in %LOCALAPPDATA%\\myIOT\\jarvis-agent. Only one copy runs at a time.
 """
 import ctypes
 import os
@@ -11,13 +11,13 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
 PYTHON = Path(sys.executable).with_name("python.exe")  # pythonw has no stdout to log
-LOGS = Path(os.environ["LOCALAPPDATA"]) / "ai_api"
+LOGS = Path(os.environ["LOCALAPPDATA"]) / "myIOT" / "jarvis-agent"
 RESTART_SECONDS = 30
 ERROR_ALREADY_EXISTS = 183
 PROGRAMS = {
-    "agent": [ROOT / "pc_agent" / "music_agent.py"],
+    "agent": [HERE / "music_agent.py"],
 }
 
 
@@ -35,7 +35,7 @@ def supervise(name, args):
 
 
 def main():
-    ctypes.windll.kernel32.CreateMutexW(None, False, "ai_api_start_assistant")
+    ctypes.windll.kernel32.CreateMutexW(None, False, "jarvis_start_assistant")
     if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         return
     LOGS.mkdir(parents=True, exist_ok=True)

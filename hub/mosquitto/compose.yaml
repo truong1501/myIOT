@@ -1,4 +1,4 @@
-name: aquarium-mqtt
+name: mosquitto
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0.22

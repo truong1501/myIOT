@@ -1,17 +1,20 @@
 """Talk to a running gateway from a PC.
 
-Usage: python tests/gateway_client.py --text "Thời tiết Hà Nội ngày mai thế nào?"
-       python tests/gateway_client.py --file tests/Recording.m4a
+Usage: python modules/jarvis-device/pc/client/gateway_client.py --text "Thời tiết Hà Nội ngày mai thế nào?"
+       python modules/jarvis-device/pc/client/gateway_client.py --file tests/Recording.m4a
 Needs GATEWAY_TOKEN and optionally GATEWAY_URL in the environment.
 """
 import argparse
 import asyncio
 import json
+import sys
 import os
 import time
+from pathlib import Path
 
 import websockets
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "hub" / "jarvis-gateway" / "tools"))  # bench_latency helpers
 from bench_latency import OPENAI_RATE, RESULTS, save_wav
 from bench_voice import decode
 
