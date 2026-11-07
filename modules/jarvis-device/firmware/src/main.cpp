@@ -212,6 +212,7 @@ volatile bool mqttConnected = false;
 volatile float roomTemperature = NAN, roomHumidity = NAN;
 volatile bool screenDirty = true;
 volatile int speakerPeak = 0;  // makes the eyes bounce with the voice
+volatile uint32_t loopCount = 0, loopMaxMs = 0;  // for the serial command "stat"
 Expression reaction = Expression::Calm;
 Expression faceOverride = Expression::Calm;
 volatile uint32_t reactionUntil = 0;
@@ -1338,6 +1339,16 @@ void handleSerialLine(const String &line) {
       faceOverride = expression;
       faceOverrideUntil = millis() + FACE_TEST_MS;
     }
+  } else if (line == "stat") {  // loop speed, mode, alarm and raw button level, for debugging input problems
+    static uint32_t lastCount = 0, lastMs = 0;
+    const uint32_t now = millis();
+    say("Stat: loop %.0f/s, cham nhat %lu ms, mode %s, bao thuc %s, nut=%s, mic=%u, loa=%u\n",
+        (loopCount - lastCount) * 1000.0 / max<uint32_t>(1, now - lastMs), (unsigned long)loopMaxMs, modeName(mode),
+        alarmRinging() ? "reo" : alarmSnoozed() ? "bao lai" : "tat", digitalRead(BUTTON) == LOW ? "an" : "nha",
+        (unsigned)micRing.available(), (unsigned)speakerRing.available());
+    lastCount = loopCount;
+    lastMs = now;
+    loopMaxMs = 0;
   } else if (line == "ring") {  // test the alarm tone without waiting for an alarm
     alarmTestRing();
   } else if (line == "c") {
@@ -1449,6 +1460,11 @@ void pollAlarm() {
 }
 
 void loop() {
+  static uint32_t lastLoopMs = millis();
+  const uint32_t loopGap = millis() - lastLoopMs;
+  if (loopGap > loopMaxMs) loopMaxMs = loopGap;
+  lastLoopMs = millis();
+  loopCount++;
   pollAlarm();
   pollButton();
   pollTouch();
