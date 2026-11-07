@@ -17,7 +17,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:8px}input,select{
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.row>*{flex:1 1 120px}
 button{padding:8px 12px;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
 button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}button.stop{background:var(--bad)}
-.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok);font-weight:600}#msg{min-height:20px}
+.nets{display:grid;gap:6px;margin-top:10px}.net{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--bg);color:var(--fg);border:1px solid var(--line);padding:8px 10px}.net:hover{border-color:var(--acc)}.net .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px}.bars i{width:4px;background:var(--line);border-radius:1px}.bars i.on{background:var(--acc)}.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok);font-weight:600}#msg{min-height:20px}
 </style></head><body><main>
 <h1>AquaNode</h1><div class="mut" id="net">…</div>
 <section><h2>Trạng thái</h2><div class="grid">
@@ -64,8 +64,8 @@ button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}b
 <div><label>MQTT user</label><input id="n_mqtt_user"></div>
 <div><label>MQTT password</label><input id="n_mqtt_pass" type="password" placeholder="để trống = giữ"></div>
 <div><label>Tank ID</label><input id="n_tank_id"></div>
-<div><label>Mật khẩu admin mới</label><input id="n_admin_pass" type="password" placeholder="≥ 8 ký tự, trống = giữ"></div>
-</div><div class="row"><button class="sec" onclick="scan()">Quét WiFi</button><button onclick="saveN()">Lưu &amp; khởi động lại</button></div></section>
+<div><label>Mật khẩu admin (≥ 8)</label><input id="n_admin_pass" type="password" placeholder="để trống = giữ"></div>
+</div><div class="row"><button class="sec" onclick="scan()">Quét WiFi</button><button onclick="saveN()">Lưu &amp; khởi động lại</button></div><div class="nets" id="nets"></div><div class="mut">ESP32 chỉ thấy mạng 2,4 GHz; mạng 5 GHz không hiện.</div></section>
 <div id="msg"></div>
 <div class="mut">Giữ nút BOOT 5 giây để xoá cấu hình về mặc định.</div>
 </main><script>
@@ -77,8 +77,18 @@ function ctl(name,value){post('/api/control',{name,value:String(value)})}
 function f(x,u,d=1){return x==null?'–':Number(x).toFixed(d)+' '+u}
 function saveS(){const b={};document.querySelectorAll('[id^=s_]').forEach(e=>{if(e.value!=='')b[e.id.slice(2)]=e.tagName=='SELECT'?e.value:+e.value});post('/api/settings',b,1)}
 function saveN(){const b={};document.querySelectorAll('[id^=n_]').forEach(e=>{b[e.id.slice(2)]=e.id=='n_mqtt_port'?+e.value:e.value});post('/api/network',b)}
-async function scan(){say('Đang quét…');const r=await fetch('/api/scan');const l=await r.json();const d=$('ssids');d.textContent='';
-l.forEach(n=>{const o=document.createElement('option');o.value=n.ssid;o.label=n.ssid+' ('+n.rssi+' dBm)';d.appendChild(o)});say('Tìm thấy '+l.length+' mạng')}
+function sig(r){return r>=-55?[4,'Rất mạnh']:r>=-67?[3,'Tốt']:r>=-75?[2,'Trung bình']:[1,'Yếu']}
+function pick(s){$('n_wifi_ssid').value=s;$('n_wifi_pass').focus();say('Đã chọn '+s+', nhập mật khẩu rồi bấm Lưu')}
+async function scan(){say('Đang quét… (vài giây)');let l;try{l=await (await fetch('/api/scan')).json()}catch(e){return say('Quét thất bại',1)}
+const best={};l.forEach(n=>{if(n.ssid&&(!best[n.ssid]||n.rssi>best[n.ssid].rssi))best[n.ssid]=n});
+const nets=Object.values(best).sort((a,b)=>b.rssi-a.rssi),d=$('ssids'),box=$('nets');d.textContent='';box.textContent='';
+nets.forEach(n=>{const o=document.createElement('option');o.value=n.ssid;d.appendChild(o);const [lv,word]=sig(n.rssi);
+const b=document.createElement('button');b.type='button';b.className='net';b.onclick=()=>pick(n.ssid);
+const bars=document.createElement('span');bars.className='bars';for(let i=1;i<=4;i++){const x=document.createElement('i');x.style.height=(i*3+2)+'px';if(i<=lv)x.className='on';bars.appendChild(x)}
+const nm=document.createElement('span');nm.className='nm';nm.textContent=(n.lock?'🔒 ':'')+n.ssid;
+const info=document.createElement('span');info.className='mut';info.textContent=word+' · '+n.rssi+' dBm · kênh '+n.ch;
+b.append(bars,nm,info);box.appendChild(b)});
+say(nets.length?'Tìm thấy '+nets.length+' mạng 2,4 GHz, bấm để chọn':'Không thấy mạng nào',!nets.length)}
 async function refresh(){try{const j=await (await fetch('/api/status')).json(),s=j.state;
 $('net').textContent='ID '+j.device_id+' · WiFi '+(j.wifi.connected?j.wifi.ip+' ('+j.wifi.rssi+' dBm)':'chưa kết nối')+(j.wifi.ap?' · AP '+j.wifi.ap_ssid:'')+' · MQTT '+j.mqtt;
 $('t').textContent=s.water_temperature_c==null?(s.temperature_error||'–'):f(s.water_temperature_c,'°C',2);

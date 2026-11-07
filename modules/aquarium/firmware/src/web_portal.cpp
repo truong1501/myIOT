@@ -140,12 +140,14 @@ void handle_network() {
 void handle_scan() {
     if (!authorized()) return;
     const int n = WiFi.scanNetworks();
-    DynamicJsonDocument doc(2048);
+    DynamicJsonDocument doc(3072);
     JsonArray list = doc.to<JsonArray>();
     for (int i = 0; i < n && i < 20; ++i) {
         JsonObject o = list.createNestedObject();
         o["ssid"] = WiFi.SSID(i);
         o["rssi"] = WiFi.RSSI(i);
+        o["ch"] = WiFi.channel(i);
+        o["lock"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
     }
     WiFi.scanDelete();
     String body;
