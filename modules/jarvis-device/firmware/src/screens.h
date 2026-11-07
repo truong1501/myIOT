@@ -13,6 +13,11 @@ struct TaskLine {
   bool overdue;
 };
 
+struct AlarmLine {
+  String text;   // "06:30 T2-6"
+  bool enabled;  // a disabled alarm is drawn grey
+};
+
 struct ClockView {
   bool hasTime;        // false until the clock has synchronised
   struct tm now;       // valid when hasTime
@@ -24,6 +29,7 @@ struct ClockView {
   String linkWarning;  // not empty: what is disconnected, red under the climate
   String alert;        // not empty: a red pop-up under the date, ahead of personSeen
   bool personSeen;     // the motion sensor just saw someone: a small pop-up under the date
+  std::vector<AlarmLine> alarms;  // right column under the clock; empty: tasks use the full width
 };
 
 void drawClockScreen(LGFX_Sprite &canvas, const ClockView &view);

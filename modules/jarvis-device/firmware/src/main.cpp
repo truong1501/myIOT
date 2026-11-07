@@ -1244,6 +1244,7 @@ void renderClock() {
   view.humidity = roomHumidity;
   view.linkWarning = linkWarning();
   view.personSeen = millis() < personSeenUntil;
+  view.alarms = alarmScreenLines();
   xSemaphoreTake(textLock, portMAX_DELAY);
   view.alert = waterAlertText();
   view.tasksKnown = tasksKnown;
@@ -1414,6 +1415,7 @@ void pollAlarm() {
     speakerDropRequested = true;
     screenDirty = true;
   }
+  if (alarmListChanged()) screenDirty = true;  // added, removed or rung: redraw the alarm column
   if (alarmRinging() || alarmSnoozed()) markPresence();  // keeps the screen from sleeping
   // A session writes the speaker ring from netTask; never add a second writer while it is open.
   if (alarmRinging() && !sessionOpen) {

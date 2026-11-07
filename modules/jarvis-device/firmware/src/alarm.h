@@ -3,6 +3,8 @@
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <vector>
+#include "screens.h"
 
 enum class AlarmEvent { None, Started, Stopped };
 
@@ -17,4 +19,6 @@ size_t alarmRenderTone(int16_t *out, size_t samples, int sampleRate);  // mono P
 String alarmLabel();
 String alarmResumeAt();               // "HH:MM" while snoozed
 int alarmSnoozesLeft();
+std::vector<AlarmLine> alarmScreenLines();   // sorted by time, for the clock screen column
+bool alarmListChanged();                     // true once after the list changed (redraw the clock)
 String alarmHandleCommand(JsonDocument &doc);  // {"type":"alarm",...} from the gateway -> alarm_result JSON

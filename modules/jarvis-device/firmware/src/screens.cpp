@@ -68,6 +68,10 @@ const int TASK_LINES = (TASKS_BOTTOM - MIN_TASKS_Y) / LINE_H;
 const int DIVIDER_GAP = 4;
 const int BULLET_X = MARGIN + 2, BULLET_R = 2;
 const int TASK_TEXT_X = MARGIN + 10;
+// With alarms the bottom area has two columns: tasks (wide) | alarms ("06:30 T2-6" fits in 96 px).
+const int ALARM_COL_W = 100;
+const int ALARM_DIVIDER_X = SCREEN_W - MARGIN - ALARM_COL_W - 6;
+const int ALARM_X = ALARM_DIVIDER_X + 6;
 
 const char *const WEEKDAYS[] = {"Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"};
 
@@ -126,17 +130,18 @@ void drawClockDigits(LGFX_Sprite &canvas, const ClockView &view, int top, int he
 // The list sits on the bottom edge and takes only the rows it needs, so the clock gets the rest.
 int taskRows(const ClockView &view) {
   if (!view.tasksKnown) return 1;
-  const int rows = view.tasks.size() + (view.moreTasks > 0 ? 1 : 0);
+  int rows = view.tasks.size() + (view.moreTasks > 0 ? 1 : 0);
+  if ((int)view.alarms.size() > rows) rows = view.alarms.size();
   return rows == 0 ? 1 : (rows > TASK_LINES ? TASK_LINES : rows);
 }
 
-void drawTaskLine(LGFX_Sprite &canvas, const TaskLine &task, int y) {
+void drawTaskLine(LGFX_Sprite &canvas, const TaskLine &task, int y, int right) {
   const uint16_t color = task.overdue ? COLOR_RED : COLOR_WHITE;
   canvas.fillCircle(BULLET_X, y + TEXT_H / 2, BULLET_R, color);
-  putFitted(canvas, task.title.c_str(), TASK_TEXT_X, y, SCREEN_W - MARGIN - TASK_TEXT_X, textdatum_t::top_left, color);
+  putFitted(canvas, task.title.c_str(), TASK_TEXT_X, y, right - TASK_TEXT_X, textdatum_t::top_left, color);
 }
 
-void drawTasks(LGFX_Sprite &canvas, const ClockView &view, int tasksY) {
+void drawTasks(LGFX_Sprite &canvas, const ClockView &view, int tasksY, int right) {
   if (!view.tasksKnown) {
     putText(canvas, "Chưa lấy được việc", MARGIN, tasksY, textdatum_t::top_left, COLOR_MUTED);
     return;
@@ -150,12 +155,29 @@ void drawTasks(LGFX_Sprite &canvas, const ClockView &view, int tasksY) {
   const bool allFit = count + (extra > 0 ? 1 : 0) <= TASK_LINES;
   const int shown = allFit ? count : TASK_LINES - 1;
   int y = tasksY;
-  for (int i = 0; i < shown; i++, y += LINE_H) drawTaskLine(canvas, view.tasks[i], y);
+  for (int i = 0; i < shown; i++, y += LINE_H) drawTaskLine(canvas, view.tasks[i], y, right);
   const int hidden = extra + count - shown;
   if (hidden > 0) {
     char line[32];
     snprintf(line, sizeof(line), "và %d việc nữa", hidden);
     putText(canvas, line, TASK_TEXT_X, y, textdatum_t::top_left, COLOR_MUTED);
+  }
+}
+
+// Right column: one alarm per row, in time order; the last row says how many did not fit.
+void drawAlarms(LGFX_Sprite &canvas, const ClockView &view, int tasksY) {
+  const int count = view.alarms.size();
+  const int shown = count <= TASK_LINES ? count : TASK_LINES - 1;
+  int y = tasksY;
+  for (int i = 0; i < shown; i++, y += LINE_H) {
+    const AlarmLine &alarm = view.alarms[i];
+    putFitted(canvas, alarm.text.c_str(), ALARM_X, y, SCREEN_W - MARGIN - ALARM_X, textdatum_t::top_left,
+              alarm.enabled ? COLOR_WHITE : COLOR_MUTED);
+  }
+  if (shown < count) {
+    char line[24];
+    snprintf(line, sizeof(line), "+%d báo thức", count - shown);
+    putText(canvas, line, ALARM_X, y, textdatum_t::top_left, COLOR_MUTED);
   }
 }
 
@@ -370,7 +392,13 @@ void drawClockScreen(LGFX_Sprite &canvas, const ClockView &view) {
   const int digitsH = space < DIGITS_H ? space : DIGITS_H;
   drawClockDigits(canvas, view, CLOCK_TOP + (space - digitsH) / 2, digitsH);
   canvas.drawFastHLine(MARGIN, dividerY, SCREEN_W - 2 * MARGIN, COLOR_DIVIDER);
-  drawTasks(canvas, view, tasksY);
+  if (view.alarms.empty()) {
+    drawTasks(canvas, view, tasksY, SCREEN_W - MARGIN);
+  } else {
+    drawTasks(canvas, view, tasksY, ALARM_DIVIDER_X - 6);
+    canvas.drawFastVLine(ALARM_DIVIDER_X, tasksY, TASKS_BOTTOM - tasksY, COLOR_DIVIDER);
+    drawAlarms(canvas, view, tasksY);
+  }
   if (view.linkWarning.length()) putText(canvas, view.linkWarning.c_str(), SCREEN_W - MARGIN, POPUP_Y + 2, textdatum_t::top_right, COLOR_RED);
   const int left = view.alert.length() ? drawPopup(canvas, view.alert.c_str(), COLOR_ALERT) + MARGIN : MARGIN;
   if (view.personSeen) canvas.fillSmoothCircle(left + PERSON_DOT_R, POPUP_Y + POPUP_H / 2, PERSON_DOT_R, COLOR_PERSON);

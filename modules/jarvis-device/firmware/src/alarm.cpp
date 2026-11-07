@@ -17,6 +17,7 @@ long lastMinute = 0;               // minutes since the epoch already checked
 uint32_t lastPollMs = 0;
 uint32_t toneSamples = 0;          // samples rendered since the current ring started
 Ringer::State lastState = Ringer::State::Off;
+volatile bool listChanged = true;
 
 void save() {
   Preferences prefs;
@@ -24,6 +25,7 @@ void save() {
   prefs.putBytes("list", &alarms, sizeof(alarms));
   prefs.putUInt("ver", kVersion);
   prefs.end();
+  listChanged = true;
 }
 
 void writeAlarmJson(JsonArray out) {
@@ -111,6 +113,43 @@ size_t alarmRenderTone(int16_t *out, size_t samples, int sampleRate) {
     out[i] = beep_on(ms) ? ((toneSamples / half) % 2 ? amplitude : -amplitude) : 0;
   }
   return samples;
+}
+
+bool alarmListChanged() {
+  if (!listChanged) return false;
+  listChanged = false;
+  return true;
+}
+
+std::vector<AlarmLine> alarmScreenLines() {
+  std::vector<AlarmLine> lines;
+  uint32_t today = 0, tomorrow = 0;
+  const time_t t = time(nullptr);
+  if (t >= kClockValidAfter) {
+    tm local;
+    localtime_r(&t, &local);
+    today = date_key(local);
+    const time_t next = t + 86400;
+    localtime_r(&next, &local);
+    tomorrow = date_key(local);
+  }
+  xSemaphoreTake(lock, portMAX_DELAY);
+  Alarm sorted[kMaxAlarms];
+  const int n = alarms.count;
+  for (int i = 0; i < n; ++i) sorted[i] = alarms.items[i];
+  xSemaphoreGive(lock);
+  for (int i = 1; i < n; ++i)  // insertion sort: ten items at most
+    for (int j = i; j > 0 && alarm_before(sorted[j], sorted[j - 1]); --j) {
+      const Alarm tmp = sorted[j];
+      sorted[j] = sorted[j - 1];
+      sorted[j - 1] = tmp;
+    }
+  for (int i = 0; i < n; ++i) {
+    char text[32];
+    alarm_short_text(sorted[i], today, tomorrow, text, sizeof(text));
+    lines.push_back({String(text), sorted[i].enabled != 0});
+  }
+  return lines;
 }
 
 String alarmLabel() { return String(ringer.label); }

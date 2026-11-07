@@ -29,7 +29,7 @@ device: alarm_add → NVS → {"type":"alarm_result","ok":true,"id":1,"alarms":[
 | Logic, host-tested | `include/alarm_schedule.h` | Alarm list (max 10): `days` bit0 = Monday, or a one-shot `date` (yyyymmdd). Also the `alarm_due` check, the beep pattern, the volume ramp, and the `Ringer` state machine (ringing, snoozed, off) |
 | Glue | `src/alarm.cpp` | NVS namespace `alarms`. Checks once a second against the NTP clock (ICT, so no DST). Renders the tone and handles gateway commands |
 | Integration | `src/main.cpp` | `pollAlarm()` in `loop()`. Touch and button handling, the screen overlay, and the `X-Jarvis-Features: alarm` header |
-| Screen | `src/screens.cpp` `drawAlarmOverlay` | A large "BÁO THỨC" box while ringing, and a small bar while snoozed |
+| Screen | `src/screens.cpp` `drawAlarmOverlay`, `drawAlarms` | A large "BÁO THỨC" box while ringing, a small bar while snoozed. The clock screen shows a right-hand column of alarms (`06:30 T2-6`, `07:00 mai`, `15:00 hôm nay`; disabled ones in grey), with tasks in the wider left column |
 
 **Ringing:**
 
