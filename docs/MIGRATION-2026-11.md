@@ -54,14 +54,14 @@ The board keeps its MQTT user in NVS, so reflashing alone does not change it. Pi
 - **Web page:** open `http://<board IP>/` → Network, set user `aquanode_01` with the password from `modules/aquarium/firmware/include/secrets.h`, save, then reflash:
 
   ```powershell
-  scripts\flash.ps1 aquarium -Port COMx -Monitor
+  scripts\flash.cmd aquarium -Port COMx -Monitor
   ```
 
 - **Factory reset:** reflash, then hold BOOT for 5 s. All settings come back from `secrets.h`, including Wi-Fi and the admin password. Tank settings are lost; they are not set yet anyway.
 
 Expected result: serial shows `mqtt=connected`, and HA gets the device **AquaNode** with `sensor.aquanode_*`.
 
-Also reflash the Jarvis device (`scripts\flash.ps1 jarvis-device -Port COMx`). Its behaviour is unchanged; this just builds from the new layout.
+Also reflash the Jarvis device (`scripts\flash.cmd jarvis-device -Port COMx`). Its behaviour is unchanged; this just builds from the new layout.
 
 ### 2. Clean up HA (I can do this after step 1)
 

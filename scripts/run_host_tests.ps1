@@ -1,8 +1,8 @@
 # Build and run the AquaNode pure-logic tests on the PC (no board needed).
 # Uses g++ if it is on PATH, otherwise MSVC (Visual Studio "Desktop development with C++").
-# ArduinoJson comes from the PlatformIO libdeps; run "scripts\flash.ps1 aquarium -BuildOnly" once first.
+# ArduinoJson comes from the PlatformIO libdeps; run "scripts\flash.cmd aquarium -BuildOnly" once first.
 #
-#   scripts\run_host_tests.ps1
+#   scripts\run_host_tests.cmd
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $PSScriptRoot

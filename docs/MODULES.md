@@ -34,7 +34,7 @@ The file is **descriptive this round**. Keep it accurate by hand: no script read
 | --- | --- |
 | `name` | folder name, also the prefix for HA entity ids where possible |
 | `standalone` | `true` if the device keeps working with no hub |
-| `firmware` | `{dir, env, board}` for PlatformIO and `scripts/flash.ps1` |
+| `firmware` | `{dir, env, board}` for PlatformIO and `scripts/flash.cmd` |
 | `mqtt.users` | broker users this module needs (must exist in `hub/mosquitto/config/acl` + passwords) |
 | `mqtt.topics` | topic subtree the module owns |
 | `hub_services` | compose files to deploy under `~/hub/<service>` (and add to the watchdog) |

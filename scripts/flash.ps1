@@ -1,15 +1,14 @@
 # Build and flash one module's firmware with PlatformIO.
 #
-#   scripts\flash.ps1 aquarium                    # build + upload (PIO picks the port)
-#   scripts\flash.ps1 jarvis-device -Port COM6    # pick the port
-#   scripts\flash.ps1 aquarium -Monitor           # upload, then open the serial monitor
-#   scripts\flash.ps1 aquarium -BuildOnly         # compile only
-#   scripts\flash.ps1 aquarium -WhatIf            # print the pio commands, run nothing
+#   scripts\flash.cmd aquarium                    # build + upload (PIO picks the port)
+#   scripts\flash.cmd jarvis-device -Port COM6    # pick the port
+#   scripts\flash.cmd aquarium -Monitor           # upload, then open the serial monitor
+#   scripts\flash.cmd aquarium -BuildOnly         # compile only
+#   scripts\flash.cmd aquarium -WhatIf            # print the pio commands, run nothing
 #
 # Same as pressing Build / Upload / Monitor in VS Code with that firmware folder open.
 param(
-    [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("aquarium", "jarvis-device")]
+    [Parameter(Position = 0)]
     [string]$Module,
     [string]$Port,
     [switch]$Monitor,
@@ -17,6 +16,12 @@ param(
     [switch]$WhatIf
 )
 $ErrorActionPreference = "Stop"
+
+if ($Module -notin @("aquarium", "jarvis-device")) {
+    Write-Output "Usage: scripts\flash.cmd <aquarium|jarvis-device> [-Port COMx] [-Monitor] [-BuildOnly] [-WhatIf]"
+    Write-Output "Example: scripts\flash.cmd aquarium -Port COM5 -Monitor"
+    exit 1
+}
 
 $Root = Split-Path -Parent $PSScriptRoot
 $Projects = @{

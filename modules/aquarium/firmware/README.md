@@ -69,12 +69,12 @@ Settings live in NVS. On the first boot, or after holding BOOT for 5 s, they are
 
 ```powershell
 # from the repo root
-scripts\flash.ps1 aquarium -Port COM5 -Monitor
+scripts\flash.cmd aquarium -Port COM5 -Monitor
 # or plain PlatformIO, from this folder
 pio run -e yolo_uno -t upload --upload-port COM5
 pio device monitor -e yolo_uno --port COM5 --baud 115200
 # pure-logic tests on the PC (g++ or MSVC; ArduinoJson from the PIO libdeps)
-scripts\run_host_tests.ps1
+scripts\run_host_tests.cmd
 ```
 
 Build output goes to `%LOCALAPPDATA%\myIOT\pio\aquarium`, outside OneDrive.
