@@ -50,20 +50,25 @@ Repo snapshot from before the change: git commit `738674d`.
 | Step | Result |
 | --- | --- |
 | **Incident: firmwares swapped.** The docs used COM5 for aquarium and COM6 for Jarvis as examples, but on this PC it is the other way round, so AquaNode ended up on the Jarvis board and Jarvis on the tank board. For about 4 minutes the tank board ran no AquaNode safety logic (pumps undriven, fan pin toggled by the I2S clock) | AquaNode reflashed to the tank board (COM6). `flash.ps1` now identifies boards by USB serial (`scripts/boards.json`): without `-Port` it finds the right board, and it refuses a port that belongs to the other one |
-| **Bug: broker password for `aquanode_01` had a trailing ``** (piped from Windows Python) | Reset without it; the tank board connects as `aquanode_01` |
+| **Bug: broker password for `aquanode_01` had a trailing `
+`** (piped from Windows Python) | Reset without it; the tank board connects as `aquanode_01` |
 | AquaNode MQTT password in NVS | It had been changed to `aquanode_01` on the web page with a blank password field, which keeps the old one. Set through `/api/network` |
 | Old retained discovery (`hcsr04_2064a4da3bd8`, `hcsr04_4882c0bd9e7c`) cleared | The "Aquarium node" and "HC-SR04 bench" devices, and every `sensor.hc_sr04_bench_*` / `*_2` / `aquarium_node_*` entity, are gone |
 | HA automations recreated with `tools/setup_ha_fan.py` and `setup_ha_alerts.py` (default thresholds, same as before); old `ai_api_*` deleted | `automation.quat_ho_ca_theo_nhiet_do_jarvis`, `automation.canh_bao_ho_ca_jarvis` on `sensor.aquanode_water_temperature` |
 | `esp32_bench` and `env_01` deleted, final ACL installed | Broker users: `aquanode_01`, `aquarium_web`, `jarvis_01`, `ha_01`; no denials |
 
+## Finished (12:45)
+
+- The Jarvis board's upload kept failing because a serial monitor was holding the port open. Once it was closed, `scriptslash.cmd jarvis-device` found the board and flashed it. The board is back on `jarvis_01`.
+- The temporary devices from the swap are gone: the second AquaNode (`aquanode_8cb54d8fee68`, plus its retained status and settings) and the second Jarvis room sensor (`jarvis_2064a4da3bd8`).
+- HA now has exactly one **AquaNode** device (`*.aquanode_*`) and one **Jarvis** device (`sensor.jarvis_room_*`), with no `_2` duplicates. aquarium-web shows only `aquanode_2064a4da3bd8`.
+
+Tip: close any serial monitor before flashing. A port held open looks like "Could not open COMx, the port doesn't exist".
+
 ## Still open
 
-1. **Jarvis board (COM5) still runs AquaNode firmware.**
-   - It connects as `aquanode_01` and creates a second "AquaNode" device in HA, with `*.aquanode_*_2` entities.
-   - Its USB port drops during upload, so it needs manual download mode: hold **BOOT**, tap **RST/EN**, release **BOOT**. Then run `scriptslash.cmd jarvis-device`.
-   - After that, clear its discovery (`homeassistant/+/aquanode_8cb54d8fee68/+/config`) and the retained status (`aquarium/v1/tank_01/nodes/aquanode_8cb54d8fee68/status`), and remove the device.
-2. **Overflow probe** reads about 2700 mV against the 1500 mV threshold, so pump IN stays locked. Check the probe and threshold, then set the full level.
-3. **PC cleanup (optional):** delete `~/.ai_api.env`, `~/.venvs/ai_api` and `%LOCALAPPDATA%i_api`.
+1. **Overflow probe** reads about 2700 mV against the 1500 mV threshold, so pump IN stays locked. Check the probe and threshold, then set the full level.
+2. **PC cleanup (optional):** delete `~/.ai_api.env`, `~/.venvs/ai_api` and `%LOCALAPPDATA%i_api`.
 
 ## Rollback
 
