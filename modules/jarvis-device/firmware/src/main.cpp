@@ -56,6 +56,7 @@ const float WATER_MIN_C = 25, WATER_MAX_C = 29;
 const uint32_t PANEL_RETRY_MS = 5000;
 const uint32_t PANEL_PING_MS = 15000, PANEL_PONG_TIMEOUT_MS = 3000;
 const uint32_t NET_STALL_LOG_MS = 1000;
+const uint32_t SLOW_SEND_MS = 1000;
 const uint8_t PANEL_MISSED_PONGS = 2;
 const uint32_t TODAY_REFRESH_MS = 60000;  // a task ticked off in the To Do app should leave the screen soon
 
@@ -172,7 +173,17 @@ LGFX_Sprite faceCanvas(&tft), textCanvas(&tft);
 lgfx::U8g2font fontVietnamese(u8g2_font_unifont_t_vietnamese2);
 SPIClass touchBus(HSPI);
 DHT dht(DHT_DATA, DHT22);
-WebSocketsClient gateway, panelSocket;
+// The session socket can also be aborted: drop the TCP link without a close frame, which on a stalled link
+// would be one more write blocking netTask.
+class SessionSocket : public WebSocketsClient {
+ public:
+  void abort() {
+    if (_client.tcp) _client.tcp->stop();
+    clientDisconnect(&_client);
+  }
+};
+SessionSocket gateway;
+WebSocketsClient panelSocket;
 WiFiClient mqttTransport;
 PubSubClient mqtt(mqttTransport);
 AudioRing speakerRing, micRing;
@@ -208,6 +219,7 @@ volatile uint32_t lastActiveMs = 0;
 volatile uint32_t connectStartedMs = 0;
 volatile int activeTimers = 0;
 volatile bool endRequested = false;
+bool abortLink = false;  // the next closeSession() aborts instead of closing cleanly
 volatile bool mqttConnected = false;
 volatile float roomTemperature = NAN, roomHumidity = NAN;
 volatile bool screenDirty = true;
@@ -353,7 +365,12 @@ void speakerTask(void *) {
 void closeSession() {
   sessionOpen = false;
   gatewayConnected = false;
-  gateway.disconnect();
+  if (abortLink) {
+    gateway.abort();
+    abortLink = false;
+  } else {
+    gateway.disconnect();
+  }
   speakerDropRequested = true;
   activeTimers = 0;
   endRequested = false;
@@ -515,7 +532,16 @@ void pollSession() {
     if (endRequested) micRing.drop();  // after the goodbye nothing more needs to reach the model
     for (int i = 0; i < 4 && !endRequested && micRing.available() >= MIC_FRAME_BYTES; i++) {
       micRing.read(frame, MIC_FRAME_BYTES);
+      const uint32_t sendStart = millis();
       gateway.sendBIN(frame, MIC_FRAME_BYTES);
+      const uint32_t sendMs = millis() - sendStart;
+      if (sendMs > SLOW_SEND_MS) {
+        // WiFiClient keeps retrying a stalled link for minutes; give up at once so the user can try again.
+        say("Mang: gui am thanh mat %lu ms (%d dBm), dong phien\n", (unsigned long)sendMs, WiFi.RSSI());
+        abortLink = true;
+        failSession("Mạng chập chờn, thử lại nhé");
+        return;
+      }
     }
     xSemaphoreTake(textLock, portMAX_DELAY);
     String text = pendingSay;
@@ -727,7 +753,7 @@ void netTask(void *) {
   for (;;) {
     // A blocking socket write stops pings, the panel and the session at once; log it so drops can be explained.
     const uint32_t gap = millis() - lastLoopMs;
-    if (gap > NET_STALL_LOG_MS) say("Mang: netTask bi chan %lu ms\n", (unsigned long)gap);
+    if (gap > NET_STALL_LOG_MS) say("Mang: netTask bi chan %lu ms (%d dBm)\n", (unsigned long)gap, WiFi.RSSI());
     lastLoopMs = millis();
     if (sessionWanted != sessionOpen) {
       if (sessionWanted) {
@@ -742,8 +768,15 @@ void netTask(void *) {
       gateway.loop();
       if (sessionOpen) pollSession();
     }
-    pollPanel();
     vTaskDelay(sessionOpen ? 1 : pdMS_TO_TICKS(10));
+  }
+}
+
+// The panel link has its own task, so a voice session stuck in a socket write cannot take it down too.
+void panelTask(void *) {
+  for (;;) {
+    pollPanel();
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
 
@@ -1342,10 +1375,10 @@ void handleSerialLine(const String &line) {
   } else if (line == "stat") {  // loop speed, mode, alarm and raw button level, for debugging input problems
     static uint32_t lastCount = 0, lastMs = 0;
     const uint32_t now = millis();
-    say("Stat: loop %.0f/s, cham nhat %lu ms, mode %s, bao thuc %s, nut=%s, mic=%u, loa=%u\n",
+    say("Stat: loop %.0f/s, cham nhat %lu ms, mode %s, bao thuc %s, nut=%s, mic=%u, loa=%u, wifi %d dBm\n",
         (loopCount - lastCount) * 1000.0 / max<uint32_t>(1, now - lastMs), (unsigned long)loopMaxMs, modeName(mode),
         alarmRinging() ? "reo" : alarmSnoozed() ? "bao lai" : "tat", digitalRead(BUTTON) == LOW ? "an" : "nha",
-        (unsigned)micRing.available(), (unsigned)speakerRing.available());
+        (unsigned)micRing.available(), (unsigned)speakerRing.available(), WiFi.RSSI());
     lastCount = loopCount;
     lastMs = now;
     loopMaxMs = 0;
@@ -1432,6 +1465,7 @@ void setup() {
   xTaskCreatePinnedToCore(micTask, "mic", 4096, nullptr, 5, nullptr, 1);
   xTaskCreatePinnedToCore(speakerTask, "speaker", 4096, nullptr, 5, nullptr, 1);
   xTaskCreatePinnedToCore(netTask, "net", 10240, nullptr, 3, nullptr, 0);
+  xTaskCreatePinnedToCore(panelTask, "panel", 8192, nullptr, 2, nullptr, 0);
   xTaskCreatePinnedToCore(mqttTask, "mqtt", 6144, nullptr, 1, nullptr, 0);
   say("San sang. Che do: working\n");
 }

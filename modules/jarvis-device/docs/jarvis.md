@@ -83,7 +83,10 @@ The device runs four FreeRTOS tasks, pinned to cores:
 - **Board serial:**
   - `Mang: netTask bi chan N ms`: the network task was blocked (a socket write waiting on a dead link), so pings, the panel and the session all froze.
   - `WiFi: mat ket noi, ly do N`: a Wi-Fi drop, with the ESP-IDF reason code.
+- **Root cause seen on 2026-11-07:** a stalled TCP path to the Pi. `WiFiClient::write` waits up to 10 s per attempt and restarts whenever a few bytes get through, so mic writes into a stalled link kept `netTask` blocked until lwIP gave up (90 s, then 278 s). Board Wi-Fi was strong (−48 dBm). The boards sit behind a second router (192.168.101.x, NAT through 192.168.1.2), which is the prime suspect for the stalls.
 - **What protects the board:**
+  - The panel link runs in its own task (`panelTask`), so a stuck voice session no longer takes the clock data down with it.
+  - If one mic frame takes more than 1 s to send, the session is aborted at once (TCP dropped without a close frame) and the screen shows "Mạng chập chờn, thử lại nhé".
   - Both sockets ping every 15 s; two missed pongs drop the link so it reconnects at once.
   - After the goodbye (`end_session`), the board stops uploading mic audio.
   - A link that closes during the goodbye counts as a normal end.
