@@ -17,6 +17,8 @@ plugging it into the hub adds Home Assistant, voice control and history.
 
 ## Quick start
 
+Building the whole system from zero, step by step with a check after each step (Vietnamese): [docs/QUICKSTART.md](docs/QUICKSTART.md).
+
 **Flash a board** (PlatformIO; the VS Code extension installs it):
 
 ```powershell
@@ -39,6 +41,7 @@ cd modules\aquarium\web; python -m unittest test_lights       # aquarium dashboa
 
 ## Docs
 
+- [QUICKSTART.md](docs/QUICKSTART.md) — từ phần cứng tới CoreIOT, 10 bước có kiểm tra
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — what runs where, ports, data flow, standalone vs hub mode
 - [MODULES.md](docs/MODULES.md) — module contract (`module.yaml`, MQTT node pattern), plugin roadmap
 - [MQTT.md](docs/MQTT.md) — every topic, payload and broker user

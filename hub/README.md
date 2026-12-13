@@ -13,6 +13,8 @@ That uses Tailscale. On the LAN the Pi is `192.168.1.7`.
 | MQTT broker | [mosquitto/](mosquitto/README.md) | `~/hub/mosquitto` | `mosquitto-mosquitto-1` | 1883 |
 | Jarvis voice gateway | [jarvis-gateway/](jarvis-gateway/README.md) | `~/hub/jarvis-gateway` | `jarvis-gateway-1`, `jarvis-xiaozhi-bridge-1` (profile `xiaozhi`) | 8765 |
 | Aquarium dashboard | [../modules/aquarium/web/](../modules/aquarium/web/README.md) | `~/hub/aquarium-web` | `aquarium-web-web-1` | 8080 |
+| CoreIOT bridge (gateway, RPC, OTA file server) | [coreiot-bridge/](coreiot-bridge/README.md) | `~/hub/coreiot-bridge` | `coreiot-bridge-bridge-1` | 8443 (OTA, LAN) |
+| aqua-ai (forecast, anomaly, data page) | [aqua-ai/](aqua-ai/README.md) | `~/hub/aqua-ai` | systemd timers, not Docker | 8090 |
 | Home Assistant | not managed here | `~/docker/homeassistant` | `homeassistant` | 8123 |
 | Watchdog | [scripts/ensure_containers.sh](scripts/ensure_containers.sh) | `~/hub/scripts/` | cron | — |
 
