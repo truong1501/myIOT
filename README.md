@@ -6,8 +6,8 @@ plugging it into the hub adds Home Assistant, voice control and history.
 
 | Folder | What it is | Runs on |
 | --- | --- | --- |
-| [hub/](hub/README.md) | Pi core: [Mosquitto](hub/mosquitto/README.md), [Jarvis gateway](hub/jarvis-gateway/README.md), watchdog | Raspberry Pi 4 (Docker) |
-| [modules/aquarium/](modules/aquarium/README.md) | AquaNode: tank sensors, pumps, fan, water change; plus its web dashboard | YOLO UNO ESP32-S3 (+ optional Pi service) |
+| [hub/](hub/README.md) | Pi core: [Mosquitto](hub/mosquitto/README.md), [Jarvis gateway](hub/jarvis-gateway/README.md), [CoreIOT bridge](hub/coreiot-bridge/README.md), watchdog | Raspberry Pi 4 (Docker) |
+| [modules/aquarium/](modules/aquarium/README.md) | AquaNode: tank sensors, pumps, fan, water change; plus its web dashboard | YOLO UNO ESP32-S3 or ESP32 NodeMCU (+ optional Pi service) |
 | [modules/jarvis-device/](modules/jarvis-device/README.md) | Jarvis: Vietnamese voice assistant device with screen, plus PC agent/client | ESP32-S3 DevKitC N16R8, Windows PC |
 | [shared/boards/](shared/boards) | One copy of the custom `yolo_uno` PlatformIO board | — |
 | [scripts/](scripts) | `flash.cmd` (build/upload a module), `run_host_tests.cmd` (AquaNode logic tests on the PC) | Windows |

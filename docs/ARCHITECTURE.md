@@ -7,7 +7,7 @@ Diagram: [diagrams/system-overview.html](diagrams/system-overview.html).
 | Machine | Address | Runs |
 | --- | --- | --- |
 | Raspberry Pi 4 (`myraspberry`) | LAN `192.168.1.7`, Tailscale `100.114.77.19` / `myraspberry` | Docker: `mosquitto`, `homeassistant`, `jarvis` (gateway + optional xiaozhi bridge), `aquarium-web`; cron watchdog |
-| AquaNode (YOLO UNO ESP32-S3) | DHCP on the LAN; AP `AquaNode-XXXX` → `192.168.4.1` when Wi-Fi fails | `modules/aquarium/firmware` |
+| AquaNode (YOLO UNO ESP32-S3 or ESP32 NodeMCU) | DHCP on the LAN; AP `AquaNode-XXXX` → `192.168.4.1` when Wi-Fi fails | `modules/aquarium/firmware` |
 | Jarvis device (ESP32-S3 DevKitC N16R8) | DHCP on the LAN | `modules/jarvis-device/firmware` |
 | Windows PC | Tailscale | `modules/jarvis-device/pc/agent` (music/PC control), `pc/client` (voice from the PC mic) |
 

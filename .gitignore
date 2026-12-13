@@ -30,3 +30,23 @@ YoloUNO_PlatformIO_template/
 *.wav
 *.m4a
 
+
+# OTA (docs/ota.md): signing key and CA key live in ~/.aquanode-keys/, never here. Belt and braces:
+.aquanode-keys/
+*signing_key*.pem
+*.key
+ota-ca.*
+hub/coreiot-bridge/certs/
+modules/aquarium/firmware/dist/
+*.signed.bin
+
+# Old root compose file, not used by the hub (each service has its own compose.yaml). Holds a CoreIOT token.
+/docker-compose.yml
+
+# Local AI video studio for presentation/report (not tracked in Git)
+/video-studio/
+
+
+# Report backups and Office lock files (local only)
+docs/handoff-2026-12-13/phu-luc/bao-cao/backup/
+~$*

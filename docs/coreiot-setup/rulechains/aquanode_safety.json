@@ -1,0 +1,488 @@
+{
+  "ruleChain": {
+    "name": "AquaNode safety",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": "T12: forwards everything to Root; overflow -> alarm + one-way RPC setPumpIn 0 + rule_action; water too hot for 10 min -> alarm"
+    }
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Message type switch",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        },
+        "additionalInfo": {
+          "layoutX": 300,
+          "layoutY": 160
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.flow.TbRuleChainInputNode",
+        "name": "To Root Rule Chain",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 1,
+        "configuration": {
+          "ruleChainId": "e37eda50-ab79-11f1-b6f7-9bb8a567e0ed",
+          "forwardMsgToDefaultRuleChain": false
+        },
+        "additionalInfo": {
+          "layoutX": 620,
+          "layoutY": 60
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Overflow = true?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.overflow === true;",
+          "tbelScript": "return msg.overflow == true;"
+        },
+        "additionalInfo": {
+          "layoutX": 620,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "Overflow = false?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return msg.overflow === false;",
+          "tbelScript": "return msg.overflow == false;"
+        },
+        "additionalInfo": {
+          "layoutX": 620,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create alarm: Overflow auto-stop",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {}; return details;",
+          "alarmDetailsBuildTbel": "var details = {}; details.level_mv = msg.level_mv; details.pump_in = msg.pump_in; return details;",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "Overflow auto-stop",
+          "severity": "CRITICAL",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        },
+        "additionalInfo": {
+          "layoutX": 900,
+          "layoutY": 200,
+          "description": "T12: tràn nước -> alarm + RPC setPumpIn 0 (một lần)"
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear alarm: Overflow auto-stop",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {}; return details;",
+          "alarmDetailsBuildTbel": "var details = {}; return details;",
+          "alarmType": "Overflow auto-stop"
+        },
+        "additionalInfo": {
+          "layoutX": 900,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "RPC setPumpIn 0 (one-way)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "metadata.oneway = 'true';\nreturn {msg: {method: 'setPumpIn', params: 0}, metadata: metadata, msgType: 'RPC_CALL_FROM_SERVER_TO_DEVICE'};"
+        },
+        "additionalInfo": {
+          "layoutX": 1180,
+          "layoutY": 160
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "Send RPC to device",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        },
+        "additionalInfo": {
+          "layoutX": 1460,
+          "layoutY": 160
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "rule_action telemetry",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {rule_action: 'overflow: alarm + setPumpIn 0'}, metadata: metadata, msgType: 'POST_TELEMETRY_REQUEST'};"
+        },
+        "additionalInfo": {
+          "layoutX": 1180,
+          "layoutY": 260
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save rule_action",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "defaultTTL": 0,
+          "skipLatestPersistence": false,
+          "useServerTs": false
+        },
+        "additionalInfo": {
+          "layoutX": 1460,
+          "layoutY": 260
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Get temp_high_c, temp_high_since",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 1,
+        "configuration": {
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [],
+          "serverAttributeNames": [
+            "temp_high_c",
+            "temp_high_since"
+          ],
+          "latestTsKeyNames": [],
+          "tellFailureIfAbsent": false,
+          "getLatestValueWithTs": false,
+          "fetchTo": "METADATA"
+        },
+        "additionalInfo": {
+          "layoutX": 620,
+          "layoutY": 420
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Too hot for 10 min?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return [];",
+          "tbelScript": "if (msg.water_temperature_c == null) { return []; }\nvar high = 31.0;\nif (metadata.ss_temp_high_c != null) { high = parseFloat(metadata.ss_temp_high_c); }\nvar now = parseInt(metadata.ts);\nvar since = 0;\nif (metadata.ss_temp_high_since != null) { since = parseInt(metadata.ss_temp_high_since); }\nif (msg.water_temperature_c > high) {\n  if (since == 0) { return ['Start']; }\n  if (now - since >= 600000) { return ['Long']; }\n  return [];\n}\nif (since != 0) { return ['Normal']; }\nreturn [];"
+        },
+        "additionalInfo": {
+          "layoutX": 900,
+          "layoutY": 420
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Remember start time",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {temp_high_since: parseInt(metadata.ts)}, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST'};"
+        },
+        "additionalInfo": {
+          "layoutX": 1180,
+          "layoutY": 380
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Reset start time",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "return {msg: {temp_high_since: 0}, metadata: metadata, msgType: 'POST_ATTRIBUTES_REQUEST'};"
+        },
+        "additionalInfo": {
+          "layoutX": 1180,
+          "layoutY": 560
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save server attribute",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        },
+        "additionalInfo": {
+          "layoutX": 1460,
+          "layoutY": 470
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create alarm: Water too hot (10 min)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {}; return details;",
+          "alarmDetailsBuildTbel": "var details = {}; details.water_temperature_c = msg.water_temperature_c; return details;",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": true,
+          "alarmType": "Water too hot (10 min)",
+          "severity": "MAJOR",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        },
+        "additionalInfo": {
+          "layoutX": 1180,
+          "layoutY": 470,
+          "description": "T12: nước > temp_high_c liên tục 10 phút -> alarm"
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear alarm: Water too hot (10 min)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {}; return details;",
+          "alarmDetailsBuildTbel": "var details = {}; return details;",
+          "alarmType": "Water too hot (10 min)"
+        },
+        "additionalInfo": {
+          "layoutX": 1460,
+          "layoutY": 600
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "RPC Request from Device"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "RPC Request to Device"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Attributes Updated"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Attributes Deleted"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Activity Event"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Inactivity Event"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Connect Event"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Disconnect Event"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Entity Created"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Entity Updated"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Entity Deleted"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Entity Assigned"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Entity Unassigned"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Timeseries Updated"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Timeseries Deleted"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Other"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 2,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 3,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 10,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 4,
+        "type": "True"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 5,
+        "type": "True"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 6,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 8,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 7,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 9,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 11,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 12,
+        "type": "Start"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 15,
+        "type": "Long"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 13,
+        "type": "Normal"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 16,
+        "type": "Normal"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 14,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}

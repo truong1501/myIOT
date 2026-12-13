@@ -8,10 +8,11 @@ Broker: Mosquitto 2.0.22 on the Pi (`hub/mosquitto`), `<PI_LAN_IP>:1883`, no ano
 
 | User | Owner | May write | May read |
 | --- | --- | --- | --- |
-| `aquanode_01` | AquaNode firmware | `<base>/telemetry/{distance,water_temperature}/+`, `<base>/nodes/+/{status,state,settings}`, HA discovery (sensor, binary_sensor, number) | `<base>/nodes/+/set/+` |
+| `aquanode_01` | AquaNode firmware | `<base>/telemetry/{distance,water_temperature}/+`, `<base>/nodes/+/{status,state,settings}`, HA discovery (sensor, binary_sensor, number) | `<base>/nodes/+/set/+`, `<base>/telemetry/room_environment` (TinyML input, firmware 1.4.2+) |
 | `aquarium_web` | aquarium dashboard | `<base>/nodes/+/set/+` | `<base>/#` |
 | `jarvis_01` | Jarvis device | `<base>/telemetry/room_environment`, `<base>/nodes/jarvis/status`, HA sensor discovery | — |
 | `ha_01` | Home Assistant | `homeassistant/status`, `<base>/nodes/+/set/+` | `homeassistant/#`, `<base>/#` |
+| `coreiot_bridge` | [CoreIOT bridge](../hub/coreiot-bridge/README.md) | `<base>/nodes/+/set/+` | `<base>/#` |
 
 Add or change a user: [hub/mosquitto/README.md](../hub/mosquitto/README.md#users).
 
@@ -28,7 +29,9 @@ retained.
 | `<base>/nodes/<id>/state` | node → | no | full state (below), each period and on change (≥ 250 ms apart) |
 | `<base>/nodes/<id>/settings` | node → | yes | current tank settings |
 | `<base>/nodes/<id>/set/<name>` | → node | no, QoS 1 | command (below) |
-| `homeassistant/<component>/<id>/<key>/config` | node → | yes | discovery for 9 entities |
+| `<base>/nodes/<id>/fw` | node → | yes | `{"current_fw_title":"aquanode-nodemcu32","current_fw_version":"1.4.4","ip":"192.168.101.27"}` at each connect (`ip` since 1.4.4, for the link on the Pi page) |
+| `<base>/nodes/<id>/ota` | node → | yes | OTA progress: `{"fw_state","fw_error","fw_progress","fw_title","fw_version"}` ([ota.md](ota.md)) |
+| `homeassistant/<component>/<id>/<key>/config` | node → | yes | discovery for 14 entities (sensors, pumps, fan mode/speed/setpoint, fill/drain duty) |
 
 The publish period comes from `publish_period_s` and defaults to 10 s.
 
@@ -42,10 +45,16 @@ The publish period comes from `publish_period_s` and defaults to 10 s.
  "cmd":{"seq":3,"name":"water_change","error":null}}
 ```
 
+With `fan_mode` = `setpoint` the state also carries `fan_status` (`holding`/`approaching`/`cannot_reach`/`idle`/
+`sensor_fail`), `fan_state` (`off`/`kick`/`run`), `fan_setpoint_c`, `fan_error_c` (filtered temperature − setpoint, or
+`null`), `fan_target_rate_c_per_h` (wanted cooling rate, + = cooling), `cool_rate_c_per_h` (measured, 20-min slope,
++ = cooling, `null` until 8 minutes of data), `fan_eta_min` (minutes to the setpoint, or `null`) and `fan_pi_i` (integral,
+% duty). During the web fan test: `fan_status` = `test` and `fan_test_duty`.
+
 MQTT has no reply, so the node reports each command result in `cmd`:
 
 - `seq` goes up by one for every command.
-- `error` is `null` when the command was accepted. Otherwise it holds a refusal code: `OVERFLOW`, `FULL_LEVEL_NOT_SET`, `DISTANCE_INVALID`, `BUSY`, `BAD_AMOUNT` or `INVALID_SETTINGS`.
+- `error` is `null` when the command was accepted. Otherwise it holds a refusal code: `OVERFLOW`, `FULL_LEVEL_NOT_SET`, `DISTANCE_INVALID`, `BUSY`, `BAD_AMOUNT`, `INVALID_SETTINGS`, or `OTA_IN_PROGRESS` (pump and water-change commands while an OTA download runs).
 - aquarium-web waits up to 4 s for `seq` to change, then returns 504 `NO_REPLY`.
 
 ### Commands `set/<name>`
@@ -53,9 +62,10 @@ MQTT has no reply, so the node reports each command result in `cmd`:
 | name | payload |
 | --- | --- |
 | `pump_in`, `pump_out` | `0`..`100` (% duty; cancels a running water change) |
-| `fan` | `0`..`100` (fixed duty, saved to NVS) or `auto` |
+| `fan` | `0`..`100` (fixed duty, saved to NVS), `auto` or `setpoint` |
 | `water_change` | `{"action":"change","drain_cm":3,"fill_cm":3}` · `{"action":"drain","cm":3}` · `{"action":"fill","cm":3}` · `{"action":"stop"}` |
-| `settings` | partial JSON: `fan_on_c`, `fan_full_c`, `fan_min_duty`, `full_distance_cm` (number or `"current"`), `overflow_mv`, `max_phase_s`, `fill_duty`, `drain_duty`, `publish_period_s`, `fan_mode` (`auto`/`fixed`), `fan_fixed_duty` |
+| `ota` | `{"title","version","url":"https://<pi>:8443/fw/<file>","size","sha256"}`. Sent only by the CoreIOT bridge (ACL: [acl.ota.example](../hub/mosquitto/config/acl.ota.example)). Refused (reported on `nodes/<id>/ota` as `FAILED`) while a pump runs, a water change runs, on overflow, without level reading, for another title or the running version. See [ota.md](ota.md) |
+| `settings` | partial JSON: `fan_on_c`, `fan_full_c`, `fan_min_duty`, `full_distance_cm` (number or `"current"`), `overflow_mv`, `max_phase_s`, `fill_duty`, `drain_duty`, `publish_period_s`, `fan_mode` (`auto`/`fixed`/`setpoint`), `fan_fixed_duty`, and for the setpoint mode `fan_sp_c`, `fan_cool_rate_c_per_30min` (0.1–1.0), `fan_heater_c` (0 = unknown), plus the advanced `fan_kp`, `fan_ti_s`, `fan_k_outer`, `fan_db_c`, `fan_hyst_c`, `fan_max_duty`, `fan_slew`, `fan_min_off_s`, `fan_off_delay_s` |
 
 ### Home Assistant entities
 
@@ -75,7 +85,7 @@ Device **AquaNode**. Each entity has `unique_id` `<device_id>_<key>` and `defaul
 
 | Topic | Dir | Retain | Payload |
 | --- | --- | --- | --- |
-| `<base>/telemetry/room_environment` | device → | no | temperature °C, humidity %, every 60 s |
+| `<base>/telemetry/room_environment` | device → | no | temperature °C, humidity %, every 60 s; the AquaNode (1.4.2+) also subscribes to it for its TinyML forecast |
 | `<base>/nodes/jarvis/status` | device → | yes | `online` / `offline` (LWT) |
 | `homeassistant/sensor/<clientId>/<kind>/config` | device → | yes | `sensor.jarvis_room_temperature`, `sensor.jarvis_room_humidity`, `expire_after` 300 |
 

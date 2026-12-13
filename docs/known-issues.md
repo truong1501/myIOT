@@ -14,6 +14,10 @@ Found during the November 2026 review. None of them blocks normal use.
 | `MQTT_HOST` must be IPv4 | `app_config.h` (`char[16]`), `valid_ipv4` | No hostnames or mDNS | Wider field + `WiFi.hostByName` |
 | No minimum or kick-start pump/fan duty | `src/actuators.cpp` | Motors stall at low duty | See [design/actuators.md](design/actuators.md) |
 | Board JSON reuses the M5Stack AtomS3 variant and sets `ARDUINO_USB_MODE` twice | `shared/boards/yolo_uno.json` | Harmless today | A proper variant if pin macros are ever needed |
+| `scripts\flash.cmd` / `boards.json` only know the YOLO UNO, and still list the replaced board (`D8:3B:DA:A4:64:20`, now `F0:F5:BD:45:1B:54`) | `scripts/flash.ps1`, `scripts/boards.json` | Windows flash refuses the current YOLO UNO; NodeMCU (CH340, no USB serial number) cannot be matched | Update the serial; flash the NodeMCU with `pio run -e nodemcu32 -t upload` |
+| Overflow threshold is a raw mV value per board | `overflow_mv` | Must be recalibrated after a board or probe swap | Dip-and-save button + hysteresis (designed, not built) |
+| Level probe powered all the time | wiring | Track corrosion in tank water | Power it from a GPIO only while sampling, see [../modules/aquarium/docs/pcb-notes.md](../modules/aquarium/docs/pcb-notes.md) |
+| Retained `status`/`settings` of replaced boards stay on the broker (`aquanode_2064a4da3bd8`, `hcsr04_*`, `environment`) | Mosquitto | The CoreIOT bridge ignores them; Home Assistant may keep stale devices | Publish empty retained messages to clear them |
 
 ## Jarvis
 
