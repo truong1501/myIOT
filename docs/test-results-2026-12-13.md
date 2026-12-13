@@ -55,9 +55,24 @@ bơm, không đổi quạt, không gán OTA. Bảng đầy đủ (cách đo, s�
 | Build 1.4.7 | PlatformIO | NodeMCU RAM 16,3 % flash 80,7 %; YOLO UNO RAM 17,4 % flash 31,2 % |
 
 Chưa đo, cần chạy bơm hoặc quạt (chờ đồng ý, có người theo dõi bể): thời gian ngắt bơm vào khi tràn, lưu lượng bơm
-vào/ra ở 40 %, thời gian một lần thay nước, quạt có quay ổn ở duty 25 %, phép thử nhảy bậc duty để kiểm chứng mô hình
-quạt. Không đo lại (tốn phí API hoặc phải khởi động lại dịch vụ): độ trễ giọng nói, Jarvis kết nối lại. TinyML: YOLO
+vào/ra ở 40 %, thời gian một lần thay nước. Không thử duty 25 %: dưới 30 % quạt gần như không làm mát và kêu, giữ min duty 35 %.
+Phép thử nhảy bậc duty quạt 40 → 60 % chạy tối 13/12, kết quả ở cuối file. Không đo lại (tốn phí API hoặc phải khởi động lại dịch vụ): độ trễ giọng nói, Jarvis kết nối lại. TinyML: YOLO
 UNO đang tắt.
 
 Tinh chỉnh PI của quạt: [hub/aqua-ai/tools/README-pi-tuning.md](../hub/aqua-ai/tools/README-pi-tuning.md)
 (Mục 4.4 của báo cáo). Kết luận: giữ Kp 20, Ti 300 s, k_outer 3 (hoặc 2); giới hạn là công suất quạt và min duty.
+
+### Phép thử nhảy bậc duty quạt (13/12, 21:40–22:37)
+
+`hub/coreiot-bridge/tools/fan_step_test.py` (chạy trong container bridge): lưu cài đặt quạt, cố định 40 % trong
+56 phút, rồi 60 %; tự dừng và khôi phục nếu nước ra ngoài 24–29,5 °C, cảm biến lỗi, tràn, bơm chạy, board im lặng.
+Bước 60 % dừng sau 2,5 phút theo yêu cầu (bật máy lạnh, rút nguồn 12 V); cài đặt trả về setpoint 27,5 °C, Kp 20,
+Ti 300 s, k_outer 3, min duty 35 %, đọc lại đúng. Phân tích: `hub/aqua-ai/tools/fan_step_ident.py`.
+
+| | Quạt 100 % (1 giờ trước) | Quạt 40 % (56 phút) |
+|---|---|---|
+| Nước ấm lên | 0,25 °C/h | 0,29 °C/h |
+| Phòng, độ ẩm | 33,2 °C, 63 % | ≈ 33,8 °C, 54 % |
+
+Mô hình 7 ngày (a = 0,3) dự đoán nước ấm nhanh hơn khoảng 0,5 °C/h sau bước nhảy (RMSE 0,20 °C trong 2 giờ). Khớp lại
+cho a ≈ 0–0,2: ở 40 % quạt làm mát 85–100 % so với 100 %, tức gần như chỉ bật/tắt. Giữ Kp/Ti; min duty 30–40 %.
