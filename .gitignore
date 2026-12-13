@@ -50,3 +50,6 @@ modules/aquarium/firmware/dist/
 # Report backups and Office lock files (local only)
 docs/handoff-2026-12-13/phu-luc/bao-cao/backup/
 ~$*
+
+# PI tuning tool output (figures and JSON copied to docs/handoff-2026-12-13/phu-luc/bao-cao/pi-tuning/)
+hub/aqua-ai/tools/pi_tuning_out/
