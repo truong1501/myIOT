@@ -35,3 +35,29 @@ Thay đổi trong lần chạy này:
 
 Không có test tự động: mô hình AI trên Pi (`hub/aqua-ai`, đánh giá bằng backtest, xem README của nó) và các phép
 thử trên phần cứng (tràn, OTA thật, rollback), sẽ ghi lại bằng video.
+
+## Đo lại khi hệ thống chạy ổn định (tối 13/12/2026)
+
+AquaNode NodeMCU firmware 1.4.6, quạt chế độ giữ nhiệt độ đặt 27,5 °C, phòng khoảng 33 °C. Chỉ đọc: không bật
+bơm, không đổi quạt, không gán OTA. Bảng đầy đủ (cách đo, số cũ, số mới, giải thích) là Bảng 4.3 của báo cáo.
+
+| Chỉ số | Cách đo | Kết quả |
+|---|---|---|
+| Bridge xử lý 1 bản tin state | `hub/coreiot-bridge/tools/bench_bridge.py` (20 000 bản tin, 50 RPC) | PC 24 µs, Pi 86 µs; gửi 12,5 %; RPC overhead PC 1,3 ms, Pi 0,9 ms |
+| Pi nhận → dashboard CoreIOT | `tools/capture_mqtt.py` trên Pi + WebSocket CoreIOT trong trình duyệt, ghép theo `uptime_s`, trừ lệch đồng hồ 354 ms, 150 bản tin | 2,78 s (p95 2,95; max 4,18); 2,45 s là bridge gộp bản tin, CoreIOT → trình duyệt 0,33 s |
+| Chu kỳ state, mất bản tin | `tools/analyse_capture.py`, 25 phút | 10,00 s (max 10,19), 0 mất; CoreIOT 6 giờ không trống > 30 s |
+| Nhiễu cảm biến | 150 mẫu, nước đứng yên | DS18B20 0,024 °C; HY-SRF05 thô 0,39 cm, sau trung vị 0,26 cm; đầu dò tràn khô 253 ± 31 mV |
+| Mạng | ping 30 lần, GET 30 lần | Pi → board 70 ms (20–161); web board 80 ms; web Pi 4 ms; trang AI 31 ms |
+| RPC đọc qua CoreIOT | `getState` từ trình duyệt, 30 lần | ≈ 710 ms, 30/30 |
+| OTA 1.4.4 → 1.4.6 (NodeMCU) | `fw_state` trên CoreIOT | 32 s (tải 19 s) |
+| Dự báo AI thật (200 lần) | so với nhiệt độ đo sau 30/60 phút | RMSE 60 phút 0,85 °C, persistence 0,41: mô hình coi duty quạt không đổi, bộ PI lại bật/tắt quạt |
+| Bất thường (backtest 4 244 phút) | `hub/aqua-ai/backtest_anomaly.py` | báo nhầm 2,45 %; 3 lỗi giả lập đều phát hiện (trễ 0/0/4 phút) |
+| Build 1.4.7 | PlatformIO | NodeMCU RAM 16,3 % flash 80,7 %; YOLO UNO RAM 17,4 % flash 31,2 % |
+
+Chưa đo, cần chạy bơm hoặc quạt (chờ đồng ý, có người theo dõi bể): thời gian ngắt bơm vào khi tràn, lưu lượng bơm
+vào/ra ở 40 %, thời gian một lần thay nước, quạt có quay ổn ở duty 25 %, phép thử nhảy bậc duty để kiểm chứng mô hình
+quạt. Không đo lại (tốn phí API hoặc phải khởi động lại dịch vụ): độ trễ giọng nói, Jarvis kết nối lại. TinyML: YOLO
+UNO đang tắt.
+
+Tinh chỉnh PI của quạt: [hub/aqua-ai/tools/README-pi-tuning.md](../hub/aqua-ai/tools/README-pi-tuning.md)
+(Mục 4.4 của báo cáo). Kết luận: giữ Kp 20, Ti 300 s, k_outer 3 (hoặc 2); giới hạn là công suất quạt và min duty.
