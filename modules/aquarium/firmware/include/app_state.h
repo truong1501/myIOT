@@ -25,6 +25,7 @@ extern AppState g_state;
 // Commands shared by the local web page and MQTT. On refusal they return false
 // and set `error` to a short static code (e.g. "OVERFLOW", "BAD_VALUE").
 bool control_set(const char* name, const char* value, const char*& error);  // pump_in|pump_out|fan
+bool control_fan_test(const char* action, const char*& error);  // web only: start|spinning|cancel
 bool control_water_change(JsonVariantConst cmd, const char*& error);  // {"action":"change|drain|fill|stop",...}
 bool control_apply_settings(JsonVariantConst settings, const char*& error);  // tank settings, saved to NVS
 

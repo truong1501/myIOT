@@ -20,7 +20,7 @@ if (-not (Test-Path $Json)) { throw "ArduinoJson still missing at $Json" }
 
 $JarvisFw = Join-Path $Root "modules\jarvis-device\firmware"
 $Tests = @(
-    @{ Dir = $Fw; Name = "test_control" }, @{ Dir = $Fw; Name = "test_distance" }, @{ Dir = $Fw; Name = "test_mqtt" },
+    @{ Dir = $Fw; Name = "test_control" }, @{ Dir = $Fw; Name = "test_distance" }, @{ Dir = $Fw; Name = "test_mqtt" }, @{ Dir = $Fw; Name = "test_fan_pi" }, @{ Dir = $Fw; Name = "test_ota" },
     @{ Dir = $JarvisFw; Name = "test_alarm" }
 )
 $Gpp = (Get-Command g++ -ErrorAction SilentlyContinue).Source

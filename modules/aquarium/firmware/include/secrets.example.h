@@ -10,5 +10,5 @@ constexpr unsigned short MQTT_PORT = 1883;
 constexpr char MQTT_USER[] = "aquanode_01";
 constexpr char MQTT_PASSWORD[] = "";
 constexpr char TANK_ID[] = "tank_01";
-constexpr char ADMIN_PASSWORD[] = "";  // web login user admin + setup AP, >= 8 chars
+constexpr char ADMIN_PASSWORD[] = "";  // unused since 1.4.4: the web login starts as admin / admin (change it on the page)
 }

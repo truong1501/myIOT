@@ -6,11 +6,14 @@ namespace {
 constexpr uint8_t kPins[kActuatorCount] = {kPump1Pin, kPump2Pin, kFanPin};
 constexpr uint32_t kMaxDuty = (1u << kPwmResolutionBits) - 1;
 uint8_t duty_percent[kActuatorCount] = {};
+uint32_t pwm_hz = 0;
 }  // namespace
 
 void actuators_begin() {
+    pwm_hz = kPwmFrequencyHz;
     for (uint8_t i = 0; i < kActuatorCount; ++i) {
-        ledcSetup(i, kPwmFrequencyHz, kPwmResolutionBits);
+        const uint32_t hz = ledcSetup(i, kPwmFrequencyHz, kPwmResolutionBits);  // 0 = not possible
+        if (hz < pwm_hz) pwm_hz = hz;
         ledcWrite(i, 0);
         ledcAttachPin(kPins[i], i);
     }
@@ -24,3 +27,5 @@ void actuator_write(Actuator a, uint8_t percent) {
 }
 
 uint8_t actuator_duty(Actuator a) { return a < kActuatorCount ? duty_percent[a] : 0; }
+
+uint32_t actuators_pwm_hz() { return pwm_hz; }

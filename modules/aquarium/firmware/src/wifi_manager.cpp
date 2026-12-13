@@ -42,10 +42,11 @@ void start_sta(uint32_t now) {
 
 void start_ap() {
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(ap_ssid, g_config.admin_pass);
+    // The setup AP is always open (no Wi-Fi password to remember); the web login still guards every page.
+    WiFi.softAP(ap_ssid, nullptr);
     dns.start(53, "*", WiFi.softAPIP());
     ap_active = true;
-    Serial.printf("Setup AP \"%s\" on: open http://%s (WiFi password = admin password)\n", ap_ssid,
+    Serial.printf("Setup AP \"%s\" on (open network, web login required): http://%s\n", ap_ssid,
                   WiFi.softAPIP().toString().c_str());
 }
 

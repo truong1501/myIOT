@@ -5,6 +5,7 @@
 // filling never goes past it. The analog overflow probe always wins.
 #include <math.h>
 #include <stdint.h>
+#include "elapsed.h"
 
 enum class WcPhase : uint8_t { Idle, Draining, Filling };
 
@@ -55,8 +56,8 @@ public:
         if (phase_ == WcPhase::Idle) return {false, false};
         const bool valid = distance_valid && isfinite(distance_cm);
         if (valid) last_valid_ms_ = now;
-        else if (now - last_valid_ms_ > kWcDistanceLostMs) return halt("DISTANCE_LOST");
-        if (now - phase_started_ms_ > max_phase_ms) return halt("TIMEOUT");
+        else if (elapsed_ms(now, last_valid_ms_) > kWcDistanceLostMs) return halt("DISTANCE_LOST");
+        if (elapsed_ms(now, phase_started_ms_) > max_phase_ms) return halt("TIMEOUT");
         if (phase_ == WcPhase::Draining) {
             if (valid && distance_cm >= target_cm_) {
                 if (pending_fill_cm_ > 0.0f) {

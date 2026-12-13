@@ -4,8 +4,9 @@ description: AquaNode tank controller (water level, temperature, overflow, 2 pum
 standalone: true            # control loop and safety run on the ESP32; local web on :80; AP fallback
 firmware:
   dir: firmware
-  env: yolo_uno
+  env: yolo_uno             # default
   board: yolo_uno           # shared/boards/yolo_uno.json
+  other_envs: [nodemcu32]   # ESP32 NodeMCU / DevKit V1 (esp32dev), pins in include/board_pins.h
 mqtt:
   users: [aquanode_01, aquarium_web]
   topics: aquarium/v1/<tank_id>/#

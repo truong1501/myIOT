@@ -1,6 +1,6 @@
 # AquaNode: how it works
 
-AquaNode is the aquarium controller: a YOLO UNO (ESP32-S3) with an HY-SRF05 ultrasonic sensor looking down at the water, a DS18B20 in the water, an analog overflow probe and three D4184 MOSFET outputs (pump in, pump out, 12 V fan). **Every safety decision happens on the chip.** The network is only for viewing and sending commands.
+AquaNode is the aquarium controller: a YOLO UNO (ESP32-S3) or an ESP32 NodeMCU (env `nodemcu32`, see [../firmware/README.md](../firmware/README.md)) with an HY-SRF05 ultrasonic sensor looking down at the water, a DS18B20 in the water, an analog overflow probe and three D4184 MOSFET outputs (pump in, pump out, 12 V fan). **Every safety decision happens on the chip.** The network is only for viewing and sending commands.
 
 Diagrams in this folder:
 - [architecture.html](architecture.html)
@@ -22,7 +22,7 @@ All the timing values are in `include/sampling_config.h`.
 | Input | How it is read | Becomes |
 | --- | --- | --- |
 | Distance | 10 µs TRIG pulse, then a blocking `pulseIn` with a 30 ms timeout. `cm = µs / 58`; valid from 2 to 400 cm; median of 5 readings. Any fault resets the window | `distance_cm`, which counts as valid only if it is less than 2 s old |
-| Water temperature | Non-blocking DS18B20 state machine: probe once, 12-bit, 800 ms conversion, one reading every 2 s. Error codes: `SENSOR_NOT_FOUND`, `NOT_DS18B20`, `READ_OR_CRC_FAILED`, … | `water_temperature_c`, stale after 10 s |
+| Water temperature | Non-blocking DS18B20 state machine: probe once, 12-bit, 800 ms conversion, one reading every 2 s. Error codes: `SENSOR_NOT_FOUND`, `EXPECTED_ONE_SENSOR`, `NOT_DS18B20`, `READ_OR_CRC_FAILED`, `OUT_OF_RANGE`. A clone that claims parasite power is only logged once | `water_temperature_c`, stale after 10 s |
 | Overflow | Average of 16 `analogReadMilliVolts` samples at 11 dB attenuation, compared with `overflow_mv` (default 1500) | `overflow`, plus an immediate MQTT state push when it changes |
 
 ## Control (`control_tick`, `src/control.cpp`)
@@ -34,8 +34,11 @@ The order matters, and the interlock always wins:
 3. **Overflow interlock:** if `overflow` is set, pump IN is forced to 0 and `manual_in` is cleared.
 4. **Fan**:
    - `fan_mode=fixed` uses `fan_fixed_duty`.
+   - `fan_mode=setpoint` holds the water at `fan_sp_c`, cooling at the chosen `fan_cool_rate_c_per_30min`: a cascade
+     (wanted cooling rate → PI on the measured rate → duty) with deadband, hysteresis, minimum off time, %/min slew and a
+     failsafe ramp. Details and defaults: [docs/design/actuators.md](../../../docs/design/actuators.md).
    - Otherwise `fan_auto_duty(T)`: 0 % below `fan_on_c` (27 °C), then a straight line from `fan_min_duty` (35 %) up to 100 % at `fan_full_c` (30 °C), with 0.3 °C of hysteresis. If the temperature is stale or invalid, the fan runs at **100 %**.
-5. The duties go to `actuator_write`: 10-bit LEDC PWM at 1 kHz.
+5. The duties go to `actuator_write`: 10-bit LEDC PWM at 20 kHz (1 kHz before 2026-11-30), smoothed by an LC filter on each output.
 
 Speed control is real PWM for all three outputs. The pumps use `fill_duty` / `drain_duty` during a water change, or any 0–100 % value set by hand. What's missing (minimum duty, kick-start, tach feedback): [docs/design/actuators.md](../../../docs/design/actuators.md).
 
@@ -62,14 +65,14 @@ The state machine goes `Idle → Draining → Filling → Idle`. The sensor look
 `AppConfig` is stored in NVS: namespace `aquanode`, key `cfg`, version 2. A v1 blob is migrated as a prefix.
 
 - **Seeding:** on first boot, and after holding BOOT for 5 s, the values come from `include/secrets.h` (Wi-Fi, MQTT, `TANK_ID`, admin password).
-- **Validation:** `sanitize()` restores the tank defaults when the stored values fail validation. If the admin password is shorter than 8 characters, it is replaced with `aqua<mac>`.
+- **Validation:** `sanitize()` restores the tank defaults when the stored values fail validation. An empty web user or password goes back to the factory `admin` / `admin`.
 - **One validator:** the web form, MQTT `set/settings` and the NVS load all go through `valid_tank_settings()`.
 
 ## Network
 
 - **Wi-Fi** (`src/wifi_manager.cpp`):
   - Runs in STA mode with hostname `aquanode-xxxx`.
-  - After 20 s without a connection it also opens the AP `AquaNode-XXXX`, with a captive DNS.
+  - After 20 s without a connection it also opens the AP `AquaNode-XXXX` (open network, web login still required), with a captive DNS.
   - Retries the STA every 5 s, or every 60 s while the AP is up and only when no client is on the AP.
 - **Web** (`src/web_portal.cpp`): port 80, Basic auth as `admin`. Its routes call the same `control_*` functions as MQTT, so the page works even when the hub is down.
 - **MQTT** (`src/mqtt_bridge.cpp`):

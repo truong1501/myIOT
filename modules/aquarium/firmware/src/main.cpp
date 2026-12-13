@@ -5,7 +5,9 @@
 #include "app_state.h"
 #include "board_pins.h"
 #include "mqtt_bridge.h"
+#include "ota.h"
 #include "sampling_config.h"
+#include "tinyml.h"
 #include "web_portal.h"
 #include "wifi_manager.h"
 
@@ -60,7 +62,7 @@ void log_status(uint32_t now) {
     Serial.printf("T=%s dist=%s%.1fcm level=%umV%s | in=%u%% out=%u%% fan=%u%%(%s) wc=%s | wifi=%s mqtt=%s\n",
                   temp, dist_ok ? "" : "~", dist_ok ? d : g_state.distance.reading.raw_cm, g_state.level_mv,
                   g_state.overflow ? " OVERFLOW" : "", actuator_duty(kPumpIn), actuator_duty(kPumpOut),
-                  actuator_duty(kFan), g_config.fan_fixed ? "fixed" : "auto", wc_phase_name(g_state.wc.phase()),
+                  actuator_duty(kFan), fan_mode_name(g_config.fan_fixed), wc_phase_name(g_state.wc.phase()),
                   WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "down", mqtt_status());
 }
 }  // namespace
@@ -82,9 +84,14 @@ void setup() {
 
     config_load(g_config);
     mqtt_begin();
-    Serial.printf("\nAquaNode %s | pumps IN=A0/GPIO1 OUT=A1/GPIO2 fan=A3/GPIO4 | level=GPIO8\n",
-                  node_device_id());
-    Serial.printf("Web login: admin / (ADMIN_PASSWORD in secrets.h or set on web) | full level %.1f cm\n",
+    ota_begin();  // self-test bookkeeping if this is the first boot of a new image
+    tinyml_begin();  // forecast model (YOLO UNO only), display only
+    Serial.printf("\nAquaNode %s on %s | pumps IN=GPIO%u OUT=GPIO%u fan=GPIO%u | level=GPIO%u\n",
+                  node_device_id(), kBoardName, kPump1Pin, kPump2Pin, kFanPin, kWaterLevelPin);
+    if (actuators_pwm_hz()) Serial.printf("PWM %lu Hz, %u bit\n", static_cast<unsigned long>(actuators_pwm_hz()), kPwmResolutionBits);
+    else Serial.printf("PWM setup FAILED for %lu Hz, %u bit\n", static_cast<unsigned long>(kPwmFrequencyHz), kPwmResolutionBits);
+    Serial.printf("Web login: user \"%s\"%s | full level %.1f cm\n", g_config.admin_user,
+                  strcmp(g_config.admin_pass, kDefaultAdminPass) == 0 ? ", password admin (factory)" : "",
                   g_config.full_distance_cm);
     wifi_begin();
     web_begin();
@@ -107,6 +114,8 @@ void loop() {
         sample_level();
     }
     control_tick(now);
+    ota_loop(now);
+    tinyml_loop(now);
     check_factory_reset(now);
     if (now - last_log_ms >= kSerialLogMs) {
         last_log_ms = now;

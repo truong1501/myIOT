@@ -31,9 +31,10 @@ $Projects = @{
 $Project = $Projects[$Module]
 $Dir = Join-Path $Root $Project.Dir
 
-$Pio = (Get-Command pio -ErrorAction SilentlyContinue).Source
-if (-not $Pio) { $Pio = Join-Path $HOME ".platformio\penv\Scripts\pio.exe" }
-if (-not (Test-Path $Pio)) { throw "PlatformIO not found. Install the PlatformIO IDE extension in VS Code." }
+# Run PlatformIO through its own python.exe, not pio.exe: Windows Smart App Control blocks the unsigned pio.exe
+# launcher ("An Application Control policy has blocked this file"), while the signed python.exe is allowed.
+$Py = Join-Path $HOME ".platformio\penv\Scripts\python.exe"
+if (-not (Test-Path $Py)) { throw "PlatformIO not found. Install the PlatformIO IDE extension in VS Code." }
 
 if (-not (Test-Path (Join-Path $Dir "include\secrets.h"))) {
     throw "Missing $($Project.Dir)\include\secrets.h - copy secrets.example.h to secrets.h and fill it in."
@@ -44,7 +45,7 @@ $BoardsFile = Join-Path $PSScriptRoot "boards.json"
 if (Test-Path $BoardsFile) {
     $Boards = Get-Content $BoardsFile -Raw | ConvertFrom-Json
     $Ports = @{}
-    foreach ($d in (& $Pio device list --json-output | ConvertFrom-Json)) {
+    foreach ($d in (& $Py -m platformio device list --json-output | ConvertFrom-Json)) {
         if ($d.hwid -match "SER=([0-9A-F:]+)") { $Ports[$d.port] = $Matches[1] }
     }
     $Mine = $Boards.$Module
@@ -79,6 +80,6 @@ if ($BuildOnly) {
 foreach ($Step in $Steps) {
     Write-Output ("pio " + ($Step -join " "))
     if ($WhatIf) { continue }
-    & $Pio @Step
+    & $Py -m platformio @Step
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

@@ -26,7 +26,13 @@ const char* probe() {
     if (s.getDeviceCount() == 0 || !s.getAddress(address, 0)) return "SENSOR_NOT_FOUND";
     if (s.getDeviceCount() != 1) return "EXPECTED_ONE_SENSOR";
     if (address[0] != 0x28) return "NOT_DS18B20";
-    if (s.isParasitePowerMode()) return "EXTERNAL_POWER_REQUIRED";
+    // Some clone DS18B20s answer READ POWER SUPPLY (0xB4) as parasite even with VCC wired.
+    // Warn once and keep reading: an unpowered sensor still fails the -127/range checks below.
+    static bool parasite_warned = false;
+    if (s.isParasitePowerMode() && !parasite_warned) {
+        parasite_warned = true;
+        Serial.println("DS18B20 reports parasite power (clone?); assuming external VCC");
+    }
     s.setResolution(address, 12);
     s.setWaitForConversion(false);
     return nullptr;

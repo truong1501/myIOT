@@ -2,8 +2,10 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "app_config.h"
 #include "control_logic.h"
 #include "water_change.h"
+#include "elapsed.h"
 
 static bool is(const char* a, const char* b) { return strcmp(a, b) == 0; }
 
@@ -86,9 +88,48 @@ static void test_water_change() {
     assert(!wc.active() && !wc.tick(15, true, false, 15, max_ms, 10).drain_on);
 }
 
+static void test_login() {
+    assert(valid_admin_user(kDefaultAdminUser) && valid_admin_pass(kDefaultAdminPass));  // factory admin / admin
+    assert(valid_admin_user("truong_01") && !valid_admin_user("") && !valid_admin_user("a:b"));
+    assert(!valid_admin_user("hai tu") && !valid_admin_user("ten\xc3\xa1"));  // no spaces, ASCII only
+    assert(!valid_admin_user("123456789012345678901234567890123"));            // 33 chars > 32
+    assert(valid_admin_user("12345678901234567890123456789012"));              // 32 chars fit
+    assert(valid_admin_pass("abcd") && !valid_admin_pass("abc") && valid_admin_pass("pass word:1"));
+    char long_pass[70];
+    memset(long_pass, 'x', 65);
+    long_pass[65] = '\0';
+    assert(!valid_admin_pass(long_pass));  // 65 chars do not fit admin_pass[65]
+    long_pass[64] = '\0';
+    assert(valid_admin_pass(long_pass));   // 64 chars fit
+}
+
+// Stamps taken by the web/MQTT handlers (millis() after loop() read now) are a few ms AHEAD of the now that
+// control_tick gets. Before 1.4.6 plain now - since wrapped to ~4.29e9: a manual pump run was cut in the very loop
+// it started (pump_in "40" accepted, pump stayed 0), a water change ended as TIMEOUT/DISTANCE_LOST at once.
+static void test_stamp_ahead_of_now() {
+    assert(elapsed_ms(1000, 1005) == 0 && elapsed_ms(1005, 1000) == 5 && elapsed_ms(7, 7) == 0);
+    assert(elapsed_ms(0x100, 0xFFFFFF00u) == 0x200);  // millis() roll-over
+    const uint32_t limit = 30000;  // manual_max_s = 30
+    assert(!manual_run_expired(1000, 1005 | 1, limit));  // the bug: stamp 5 ms ahead
+    assert(!manual_run_expired(1000, 0, limit));         // not running
+    assert(!manual_run_expired(30000, 1, limit) && manual_run_expired(30001, 1, limit));
+    assert(manual_run_expired(0x100, 0xFFFFFF00u - limit, limit));  // limit across the roll-over
+    WaterChange wc;
+    const uint32_t max_ms = 600000;
+    assert(wc.start(5, 0, 15, true, 15, false, 1005));       // started from a handler at millis() = 1005
+    WcOutput o = wc.tick(15, true, false, 15, max_ms, 1000);  // control_tick with the loop's older now
+    assert(wc.active() && o.drain_on && !is(wc.result(), "TIMEOUT"));
+    o = wc.tick(NAN, false, false, 15, max_ms, 1001);          // one bad distance reading: not "lost" yet
+    assert(wc.active() && o.drain_on);
+    o = wc.tick(15, true, false, 15, max_ms, 1005 + max_ms + 1);
+    assert(!wc.active() && is(wc.result(), "TIMEOUT"));        // the real timeout still works
+}
+
 int main() {
     test_fan();
     test_parsers();
     test_water_change();
-    puts("PASS: fan curve + hysteresis + failsafe, parsers, water change drain/fill/overflow/timeout/sensor loss");
+    test_login();
+    test_stamp_ahead_of_now();
+    puts("PASS: fan curve + hysteresis + failsafe, parsers, water change drain/fill/overflow/timeout/sensor loss, web login rules, stamps ahead of now (1.4.6 pump fix)");
 }
