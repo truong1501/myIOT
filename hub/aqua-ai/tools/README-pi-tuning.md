@@ -57,8 +57,23 @@ xuống được 27,5 °C (trùng với trạng thái `cannot_reach` đo đượ
 quạt bật/tắt theo chu kỳ khoảng 1,5 giờ quanh điểm đặt (±0,3 °C).
 
 **Đề xuất:** giữ Kp = 20, Ti = 300 s; k_outer có thể để 3 hoặc giảm còn 2 (kết quả gần như nhau, duty mượt hơn một
-chút). Nếu muốn bớt bật/tắt và ồn: thử min duty 25 % (mô phỏng: mean duty 44 → 32 %, số lần bật ở phòng 31 °C,
-điểm đặt 27,5 °C 5 → 4 trong 10 h; ở 28,5 °C vẫn 5) nhưng **cần thử thật quạt có quay ổn ở 25 % không** trước khi đổi.
+chút). Giữ min duty 35 %: mô phỏng hạ xuống 25 % chỉ giảm duty trung bình (44 → 32 %), số lần bật gần như không đổi,
+và trên quạt thật duty dưới 30 % gần như không làm mát mà lại kêu (nhận xét của Truong, 13/12), nên khoảng hợp lý là
+30–40 %. Hàng "Đề xuất B" trong kết quả chỉ để so sánh.
+
+## Kiểm chứng bằng phép thử nhảy bậc (13/12)
+
+```bash
+# trên Pi: quạt 40 % rồi 60 % (phút), tự khôi phục; xem docstring của script về điều kiện dừng
+docker cp hub/coreiot-bridge/tools/fan_step_test.py coreiot-bridge-bridge-1:/tmp/
+docker exec -d coreiot-bridge-bridge-1 sh -c "python /tmp/fan_step_test.py 40:55 60:55 > /tmp/fanstep.log 2>&1"
+# phân tích (dataset HA tới sau phép thử)
+python tools/fan_step_ident.py --csv ds_now.csv --log fanstep.jsonl --ident tools/pi_tuning_out/ident.json
+```
+
+Kết quả tối 13/12 (bước 100 → 40 %, bước 60 % dừng sớm): nước ấm 0,25 °C/h trước và 0,29 °C/h sau, mô hình 7 ngày
+dự đoán nhanh hơn khoảng 0,5 °C/h. Khớp lại a ≈ 0–0,2: ở 40 % quạt làm mát 85–100 % so với 100 %. Không đổi đề xuất
+Kp/Ti; hình `step_test.png`, số liệu `step_ident.json` trong `docs/handoff-2026-12-13/phu-luc/bao-cao/pi-tuning/`.
 
 ## Dựng lại dữ liệu đến hiện tại từ HA (trên Pi, chỉ đọc)
 
