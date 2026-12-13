@@ -1,0 +1,11 @@
+[Unit]
+Description=myIOT aqua-ai: retrain the grey-box water temperature model (+ archive of the HA history)
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/home/myraspberry/hub/aqua-ai
+ExecStart=/home/myraspberry/hub/aqua-ai/.venv/bin/python train.py
+Nice=15
+TimeoutStartSec=900

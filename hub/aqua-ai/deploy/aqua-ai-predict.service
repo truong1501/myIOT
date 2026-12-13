@@ -1,0 +1,13 @@
+[Unit]
+Description=myIOT aqua-ai: water temperature prediction + anomaly -> CoreIOT
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# root: read-only access to the Home Assistant recorder database (owned by root, WAL mode)
+User=root
+WorkingDirectory=/home/myraspberry/hub/aqua-ai
+ExecStart=/home/myraspberry/hub/aqua-ai/.venv/bin/python predict.py
+Nice=10
+TimeoutStartSec=120

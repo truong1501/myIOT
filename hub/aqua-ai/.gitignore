@@ -1,0 +1,6 @@
+.env
+.venv/
+data/
+tinyml/.venv/
+tinyml/data/
+__pycache__/

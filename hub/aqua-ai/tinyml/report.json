@@ -1,0 +1,81 @@
+{
+  "real_samples": 3015,
+  "train_real": 2250,
+  "test_real": 765,
+  "test_day": "2026-12-11",
+  "features": [
+    "T",
+    "dT_5",
+    "dT_10",
+    "dT_15",
+    "dT_20",
+    "dT_25",
+    "dT_30",
+    "room_minus_T",
+    "rh",
+    "u",
+    "u_mean30",
+    "heater",
+    "light"
+  ],
+  "horizons_min": [
+    30,
+    60
+  ],
+  "persistence": [
+    0.133340984582901,
+    0.15684933960437775
+  ],
+  "greybox_held_inputs": [
+    0.23234676378956398,
+    0.319459215392346
+  ],
+  "validation_day": "2026-12-10",
+  "nn_real_only": {
+    "train_samples": 980,
+    "synthetic_samples": 0,
+    "val_rmse": [
+      0.3013491928577423,
+      0.3844434916973114
+    ],
+    "test_rmse_float": [
+      0.46824508905410767,
+      0.386840283870697
+    ]
+  },
+  "nn_augmented_small": {
+    "train_samples": 9080,
+    "synthetic_samples": 8100,
+    "val_rmse": [
+      0.3062712550163269,
+      0.5738703608512878
+    ],
+    "test_rmse_float": [
+      0.6071948409080505,
+      1.259972095489502
+    ]
+  },
+  "nn_augmented_large": {
+    "train_samples": 81980,
+    "synthetic_samples": 81000,
+    "val_rmse": [
+      0.2228824645280838,
+      0.4184250235557556
+    ],
+    "test_rmse_float": [
+      0.3268452286720276,
+      0.7861512303352356
+    ]
+  },
+  "persistence_val": [
+    0.2045782059431076,
+    0.31660687923431396
+  ],
+  "chosen": "augmented_large",
+  "chosen_test_rmse_int8": [
+    0.30419567227363586,
+    0.7112021446228027
+  ],
+  "tflite_bytes": 2920,
+  "params_count": 530
+}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Retrain aqua-ai every 6 hours while data accumulates (03:30, 09:30, 15:30, 21:30)
+
+[Timer]
+OnCalendar=*-*-* 03,09,15,21:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

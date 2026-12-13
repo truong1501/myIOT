@@ -1,0 +1,17 @@
+[Unit]
+Description=myIOT aqua-ai: read-only data download page (LAN only, port 8090)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=myraspberry
+WorkingDirectory=/home/myraspberry/hub/aqua-ai
+# LAN address of the Pi only: never forward this port on the router.
+Environment=AQUA_AI_WEB_BIND=192.168.1.7
+Environment=AQUA_AI_WEB_PORT=8090
+ExecStart=/home/myraspberry/hub/aqua-ai/.venv/bin/python web.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
