@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart hub services asked for by the aquarium web page
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh %h/hub/aquarium-web/deploy/apply.sh

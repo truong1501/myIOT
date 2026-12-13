@@ -8,3 +8,16 @@ services:
       - "${PI_LAN_IP:?Set PI_LAN_IP in .env}:8080:8080"
     volumes:
       - ./data:/data
+      # Settings of the other hub services, changed from the page (README: "Settings from the page").
+      # The .env files are mounted one by one and rewritten in place.
+      - ./.env:/hub/aquarium-web/.env
+      - ../jarvis-gateway/.env:/hub/jarvis-gateway/.env
+      - ../jarvis-gateway/config:/hub/jarvis-gateway/config
+      - ../jarvis-gateway/data:/hub/jarvis-gateway/data
+      - ../coreiot-bridge/.env:/hub/coreiot-bridge/.env
+      - ../aqua-ai/.env:/hub/aqua-ai/.env
+      # aqua-ai data (dataset, model, predictions) for the "Dữ liệu và AI" section: read only.
+      - ../aqua-ai/data:/hub/aqua-ai/data:ro
+      # Firmware handed to coreiot-bridge for a local OTA ("Nạp firmware"); create it before the first start:
+      #   mkdir -p ~/hub/coreiot-bridge/data/ota/local
+      - ../coreiot-bridge/data/ota/local:/hub/ota-local

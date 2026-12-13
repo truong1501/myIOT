@@ -4,107 +4,227 @@
 <style>
 :root{--bg:#f3f5f7;--card:#fff;--fg:#1c2228;--mut:#67727d;--line:#dce2e7;--acc:#0b7a75;--bad:#c0392b;--ok:#1e8e3e;--warn:#b26a00}
 @media(prefers-color-scheme:dark){:root{--bg:#11151a;--card:#1a1f25;--fg:#e5e9ed;--mut:#95a1ac;--line:#2b323a;--acc:#3cc4bd;--bad:#ff6b5b;--ok:#4cd07d;--warn:#f0a948}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
 main{max-width:980px;margin:0 auto;padding:16px}header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}
-h1{font-size:22px;margin:4px 0}h2{font-size:16px;margin:0 0 10px}.mut{color:var(--mut);font-size:13px}
+h1{font-size:22px;margin:4px 0}h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:12px 0 4px}.mut{color:var(--mut);font-size:13px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.grid>div{display:flex;flex-direction:column;justify-content:flex-end}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.grid>div{display:flex;flex-direction:column;justify-content:flex-end}
 .tile{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.tile b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
 label{display:block;font-size:13px;color:var(--mut);margin-top:6px}
-input,select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+input,select,textarea{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+textarea{min-height:90px;resize:vertical;font-size:14px}
 input[type=checkbox]{width:auto}.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:6px 0}.row>*{flex:1 1 130px}
 button{padding:8px 12px;border:0;border-radius:6px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
-button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}button.stop{background:var(--bad)}
+button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}button.small{padding:4px 8px;font-size:13px}
 .bad{color:var(--bad);font-weight:600}.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.banner{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:8px 12px;margin:10px 0}
 table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}.two section{margin:0}
+td input[type=time]{width:110px}
+.secret{border-bottom:1px solid var(--line);padding:8px 0}.secret:last-child{border:0}
+.secret .head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.secret code{font-size:14px;letter-spacing:1px}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:13px;border:1px solid var(--line)}
+.pill.on{border-color:var(--ok);color:var(--ok)}.pill.off{color:var(--mut)}.pill.na{border-color:var(--warn);color:var(--warn)}
+.chart{width:100%;height:220px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}.chart text{fill:var(--mut);font-size:11px}
+.legend span{display:inline-block;margin-right:12px;font-size:13px}.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--mut);cursor:pointer}.drop.over{border-color:var(--acc);color:var(--acc)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;border-radius:8px;background:var(--fg);color:var(--bg);display:none;max-width:90vw}
 </style></head><body><main>
 <header><h1>Hồ cá</h1><span class="mut" id="hdr">…</span></header>
+<div class="banner" id="factory" hidden>Đang dùng mật khẩu mặc định <b>admin</b>. Nên đổi ở phần <a href="#account">Tài khoản đăng nhập</a> cuối trang.</div>
 
 <section><h2>Tổng quan</h2><div class="grid">
-<div class="tile">Nhiệt độ nước<b id="t">–</b></div>
-<div class="tile">Mặt nước cách cảm biến<b id="d">–</b><span class="mut" id="bf"></span></div>
-<div class="tile">Chống tràn<b id="of">–</b><span class="mut" id="lv"></span></div>
-<div class="tile">Quạt<b id="fan">–</b><span class="mut" id="fm"></span></div>
-<div class="tile">Bơm vào / ra<b id="pp">–</b></div>
-<div class="tile">Thay nước<b id="wc">–</b><span class="mut" id="wcr"></span></div>
+<div class="tile">Nhiệt độ nước<b id="t">–</b><span class="mut" id="te"></span></div>
+<div class="tile">AquaNode<b id="node">–</b><span class="mut" id="age"></span></div>
+<div class="tile">Phiên bản firmware<b id="fw">–</b></div>
+<div class="tile">Trang của AquaNode<b><a id="nodelink" href="#" target="_blank" rel="noopener">–</a></b><span class="mut">Chi tiết bể, bơm, quạt, thay nước. Chỉ mở được khi máy bạn cùng mạng WiFi với AquaNode.</span></div>
+</div><div class="bad" id="overflow" hidden>⚠ Cảm biến tràn đang báo TRÀN: AquaNode đã tự ngắt bơm cấp. Kiểm tra bể ngay.</div></section>
+
+<section><h2>Ổ cắm</h2><div class="grid" id="sockets"></div>
+<div class="mut" id="haerr"></div>
+<div class="mut">Chỉ xem ở đây. Đèn, CO2 và các ổ khác đặt giờ ở phần Lịch tự động. Lọc nước, sưởi và nguồn thiết bị IoT không đặt lịch được, để không tắt nhầm.</div></section>
+
+<section><h2>Lịch tự động</h2>
+<div class="mut">Thiết bị chỉ được bật/tắt đúng giờ đã đặt. Nếu bạn bật/tắt tay giữa chừng thì giữ như vậy đến mốc giờ kế tiếp.</div>
+<table><thead><tr><th>Thiết bị</th><th>Giờ bật</th><th>Giờ tắt</th><th>Dùng</th><th></th></tr></thead><tbody id="sched"></tbody></table>
+<div class="row"><div><label>Thêm thiết bị</label><select id="devsel"><option value="">Bấm "Tải danh sách" trước</option></select></div>
+<button class="sec" onclick="loadDevices()">Tải danh sách</button><button class="sec" onclick="addEntry()">Thêm</button>
+<button onclick="saveSchedule()">Lưu lịch</button></div>
+<h3>Lần bật/tắt gần đây</h3><div class="mut" id="events">–</div></section>
+
+<section id="data"><h2>Dữ liệu và AI</h2>
+<div class="mut">Dữ liệu nhiệt độ 1 phút/dòng mà aqua-ai trên Pi thu từ Home Assistant để huấn luyện mô hình dự đoán (và TinyML). Chỉ xem và tải về, không sửa được.</div>
+<div class="grid" style="margin-top:8px">
+<div class="tile">Dự đoán sau 30 phút<b id="d_p30">–</b><span class="mut" id="d_now"></span></div>
+<div class="tile">Dự đoán sau 60 phút<b id="d_p60">–</b><span class="mut" id="d_at"></span></div>
+<div class="tile">Bất thường<b id="d_anom">–</b><span class="mut" id="d_anr"></span></div>
+<div class="tile">Mô hình<b id="d_rmse">–</b><span class="mut" id="d_model"></span></div>
+</div>
+<h3>Xem và tải theo ngày</h3>
+<div class="row"><div><label>Từ ngày</label><input type="date" id="d_from"></div><div><label>Đến ngày</label><input type="date" id="d_to"></div>
+<button class="sec" onclick="drawSeries()">Xem biểu đồ</button><button onclick="exportCsv()">Tải CSV</button></div>
+<div class="legend"><span><i style="background:var(--acc)"></i>Nước</span><span><i style="background:var(--warn)"></i>Phòng</span><span class="mut" id="d_info"></span></div>
+<svg class="chart" id="d_chart" viewBox="0 0 800 220" preserveAspectRatio="none"></svg>
+<details><summary>File của aqua-ai</summary><table><thead><tr><th>File</th><th>Dung lượng</th><th>Cập nhật</th><th>Nội dung</th></tr></thead><tbody id="d_files"></tbody></table>
+<div id="d_plot"></div></details></section>
+
+<section id="firmware"><h2>Nạp firmware (OTA nội bộ)</h2>
+<div class="mut">Nạp firmware cho AquaNode ngay trong mạng nhà, không cần qua CoreIOT. Chỉ nhận file đã ký (<code>.signed.bin</code> do <code>tools/sign_fw.py</code> tạo). Pi kiểm tra chữ ký, loại board và phiên bản; board kiểm tra lại lần nữa, từ chối khi bơm đang chạy và tự quay về bản cũ nếu bản mới lỗi.</div>
+<div class="grid" style="margin-top:8px">
+<div class="tile">Board đang chạy<b id="f_cur">–</b><span class="mut" id="f_curt"></span></div>
+<div class="tile">Trạng thái OTA<b id="f_state">–</b><span class="mut" id="f_err"></span><div class="bar" id="f_barw" hidden><i id="f_bar" style="width:0"></i></div></div>
+</div>
+<input type="file" id="f_file" accept=".bin" hidden>
+<div class="drop" id="f_drop" style="margin-top:10px">Kéo thả file firmware vào đây, hoặc bấm để chọn file</div>
+<div id="f_staged" hidden style="margin-top:10px"><table><tbody id="f_info"></tbody></table>
+<div class="row"><button class="sec" onclick="discardFw()">Bỏ file này</button><button id="f_go" onclick="flashFw()">Nạp vào AquaNode</button></div></div>
+<div class="mut" id="f_bridge"></div></section>
+
+<section><h2>Trợ lý Jarvis</h2><div id="jx" class="mut">Đang tải…</div><div id="jform" hidden>
+<div class="grid">
+<div><label>Dịch vụ AI</label><select id="j_provider"></select></div>
+<div><label>Model Gemini</label><input id="j_gemini_model" placeholder="vd. gemini-…-live"></div>
+<div><label>Giọng Gemini</label><input id="j_gemini_voice" list="gvoices" placeholder="để trống = giọng mặc định"><datalist id="gvoices"></datalist></div>
+<div><label>Model OpenAI</label><input id="j_model" placeholder="vd. gpt-realtime-…"></div>
+<div><label>Giọng OpenAI</label><input id="j_voice" list="ovoices"><datalist id="ovoices"></datalist></div>
+</div>
+<label>Giọng điệu (một dòng)</label><input id="j_tone">
+<label>Lời dặn cho Jarvis (system prompt)</label><textarea id="j_instructions" style="min-height:220px"></textarea>
+<label>Hồ sơ người dùng (bạn tự viết: cách xưng hô, từ ngữ trong nhà)</label><textarea id="j_profile"></textarea>
+<label>Bộ nhớ: mỗi dòng một điều Jarvis đã được bảo nhớ (xoá dòng = quên)</label><textarea id="j_memory"></textarea>
+<label>Hồ sơ Jarvis tự học sau mỗi cuộc trò chuyện (sửa hoặc xoá điều sai)</label><textarea id="j_learned_profile"></textarea>
+<div class="row"><button onclick="saveJarvis()">Lưu và khởi động lại Jarvis</button><button class="sec" onclick="loadJarvis()">Huỷ thay đổi</button></div>
+<div class="mut">Không ghi mật khẩu hay thông tin nhạy cảm vào bộ nhớ. Khởi động lại mất khoảng nửa phút; đang nói chuyện dở thì Jarvis sẽ ngắt.</div>
 </div></section>
 
-<div class="two">
-<section><h2>Thay nước</h2>
-<div class="row"><div><label>Bơm ra (cm mực nước)</label><input id="dcm" type="number" step="0.5" min="0" max="100" value="3"></div>
-<div><label>Bơm vào (cm mực nước)</label><input id="fcm" type="number" step="0.5" min="0" max="100" value="3"></div></div>
-<div class="row"><button onclick="wc({action:'change',drain_cm:+v('dcm'),fill_cm:+v('fcm')})">Thay nước</button>
-<button class="sec" onclick="wc({action:'drain',cm:+v('dcm')})">Chỉ bơm ra</button>
-<button class="sec" onclick="wc({action:'fill',cm:+v('fcm')})">Chỉ bơm vào</button></div>
-<div class="row"><button class="stop" onclick="wc({action:'stop'})">DỪNG TẤT CẢ BƠM</button></div>
-<p class="mut">Bơm vào luôn dừng ở mức đầy và ngắt ngay khi đầu dò báo tràn. Mỗi pha bị giới hạn thời gian.</p>
-</section>
-<section><h2>Điều khiển tay</h2>
-<div class="row"><div><label>Bơm vào %</label><input id="pin" type="number" min="0" max="100" value="0"></div><button onclick="ctl('pump_in',v('pin'))">Đặt</button></div>
-<div class="row"><div><label>Bơm ra %</label><input id="pout" type="number" min="0" max="100" value="0"></div><button onclick="ctl('pump_out',v('pout'))">Đặt</button></div>
-</section></div>
+<section><h2>Khoá API và token</h2>
+<div class="mut">Chỉ hiện 4 ký tự cuối. Bấm "Thay" để dán giá trị mới; lưu xong dịch vụ dùng nó sẽ tự khởi động lại.</div>
+<div id="secrets"></div></section>
 
-<section><h2>Lịch đèn</h2>
-<table><thead><tr><th>Đèn</th><th>Bật</th><th>Tắt</th><th>Bật lịch</th><th></th></tr></thead><tbody id="lt"></tbody></table>
-<div class="row"><div><label>Thêm đèn từ Home Assistant</label><select id="hal"><option value="">— bấm “Tải danh sách” —</option></select></div>
-<button class="sec" onclick="loadHa()">Tải danh sách</button><button class="sec" onclick="addLight()">Thêm</button></div>
-<div class="row"><button onclick="saveLights()">Lưu lịch</button></div>
-<div class="mut" id="lev"></div>
-</section>
+<section><h2>Áp dụng thay đổi</h2><table><tbody id="apply"></tbody></table>
+<div class="mut">Trạng thái khởi động lại dịch vụ sau lần lưu gần nhất.</div></section>
 
-<section><h2>Cài đặt hồ</h2><div class="grid">
-<div><label>Khoảng cách khi hồ đầy (cm)</label><input id="s_full_distance_cm" type="number" step="0.1"></div>
-<div><label>Ngưỡng tràn (mV)</label><input id="s_overflow_mv" type="number"></div>
-<div><label>Tối đa mỗi pha bơm (giây)</label><input id="s_max_phase_s" type="number"></div>
-<div><label>Công suất bơm vào %</label><input id="s_fill_duty" type="number"></div>
-<div><label>Công suất bơm ra %</label><input id="s_drain_duty" type="number"></div>
-<div><label>Chế độ quạt</label><select id="s_fan_mode"><option value="auto">Tự động</option><option value="fixed">Cố định</option></select></div>
-<div><label>Quạt cố định %</label><input id="s_fan_fixed_duty" type="number" min="0" max="100" placeholder="100 = không rít" title="Dùng khi chế độ quạt là Cố định; 100 % không có tiếng rít PWM"></div>
-<div><label>Quạt bắt đầu chạy (°C)</label><input id="s_fan_on_c" type="number" step="0.1"></div>
-<div><label>Quạt 100% (°C)</label><input id="s_fan_full_c" type="number" step="0.1"></div>
-<div><label>Công suất quạt tối thiểu %</label><input id="s_fan_min_duty" type="number"></div>
-<div><label>Chu kỳ gửi dữ liệu (giây)</label><input id="s_publish_period_s" type="number"></div>
-</div><div class="row"><button onclick="saveS()">Lưu cài đặt</button>
-<button class="sec" onclick="send('/api/node/settings',{full_distance_cm:'current'},true)">Mức hiện tại = mức đầy</button></div>
-<p class="mut">Đo khi hồ đã đầy nước đúng mức mong muốn rồi bấm “Mức hiện tại = mức đầy”, hoặc nhập tay.</p>
-</section>
-<div id="toast"></div>
-</main><script>
-const $=id=>document.getElementById(id),v=id=>$(id).value;let settingsLoaded=false,lights=[];
-const WC={idle:'đang nghỉ',draining:'đang bơm ra',filling:'đang bơm vào'};
-function toast(t,bad){const e=$('toast');e.textContent=t;e.style.background=bad?'var(--bad)':'';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
-async function send(url,body,reloadSettings,method='POST'){try{const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-const j=await r.json().catch(()=>({}));if(!r.ok||j.ok===false)throw new Error(j.error||('HTTP '+r.status));toast('Đã thực hiện');if(reloadSettings)settingsLoaded=false;refresh();return j}
-catch(e){toast('Lỗi: '+e.message,1)}}
-const ctl=(name,value)=>send('/api/node/control',{name,value:String(value)}),wc=b=>send('/api/node/water_change',b);
-function f(x,u,d=1){return x==null?'–':Number(x).toFixed(d)+' '+u}
-function saveS(){const b={};document.querySelectorAll('[id^=s_]').forEach(e=>{if(e.value!=='')b[e.id.slice(2)]=e.tagName=='SELECT'?e.value:+e.value});send('/api/node/settings',b,true)}
-function renderLights(){const tb=$('lt');tb.textContent='';lights.forEach((l,i)=>{const tr=document.createElement('tr');
-const name=document.createElement('td');name.textContent=l.name;const sub=document.createElement('div');sub.className='mut';sub.textContent=l.entity_id;name.appendChild(sub);tr.appendChild(name);
-for(const k of ['on','off']){const td=document.createElement('td'),i2=document.createElement('input');i2.type='time';i2.value=l[k];i2.onchange=()=>l[k]=i2.value;td.appendChild(i2);tr.appendChild(td)}
-const en=document.createElement('td'),cb=document.createElement('input');cb.type='checkbox';cb.checked=l.enabled;cb.onchange=()=>l.enabled=cb.checked;en.appendChild(cb);tr.appendChild(en);
-const act=document.createElement('td');for(const [label,on] of [['Bật',true],['Tắt',false]]){const b=document.createElement('button');b.className='sec';b.textContent=label;b.onclick=()=>send('/api/lights/switch',{entity_id:l.entity_id,on});act.appendChild(b)}
-const del=document.createElement('button');del.className='sec';del.textContent='Xoá';del.onclick=()=>{lights.splice(i,1);renderLights()};act.appendChild(del);tr.appendChild(act);tb.appendChild(tr)})}
-async function loadHa(){try{const r=await fetch('/api/ha/lights');const j=await r.json();if(!r.ok)throw new Error(j.error);const s=$('hal');s.textContent='';
-j.forEach(x=>{const o=document.createElement('option');o.value=x.entity_id;o.textContent=x.name+' ('+x.entity_id+', '+x.state+')';o.dataset.name=x.name;s.appendChild(o)});toast('Tìm thấy '+j.length+' đèn/công tắc')}catch(e){toast('Lỗi: '+e.message,1)}}
-function addLight(){const s=$('hal'),o=s.selectedOptions[0];if(!o||!o.value)return;if(lights.some(l=>l.entity_id==o.value))return toast('Đèn đã có trong lịch',1);
-lights.push({entity_id:o.value,name:o.dataset.name,on:'08:00',off:'20:00',enabled:true});renderLights()}
-async function saveLights(){const j=await send('/api/lights',lights,false,'PUT');if(j){lights=j.lights;renderLights()}}
-let lightsLoaded=false;
-async function refresh(){try{const j=await (await fetch('/api/status')).json(),n=j.node;
-$('hdr').textContent=(n?('Node '+n.device_id+' · '+(n.status||'?')+' · cập nhật '+n.age_s+' s trước'):'Chưa thấy node')+' · MQTT '+(j.mqtt?'OK':'mất kết nối')+' · '+j.now;
-if(!lightsLoaded){lightsLoaded=true;lights=j.lights;renderLights()}
-$('lev').textContent=j.light_events.slice(0,5).map(e=>e.time+' '+e.entity_id+' → '+(e.on?'bật':'tắt')+' ('+e.source+')'+(e.error?' LỖI: '+e.error:'')).join(' · ');
-if(!n||!n.state)return;const s=n.state,st=n.settings||{};
-$('t').textContent=s.water_temperature_c==null?(s.temperature_error||'–'):f(s.water_temperature_c,'°C',2);
-$('d').textContent=f(s.distance_cm,'cm');$('bf').textContent=st.full_distance_cm>0?(s.below_full_cm==null?'':'thấp hơn mức đầy '+f(s.below_full_cm,'cm')):'chưa đặt mức đầy';
-$('of').textContent=s.overflow?'TRÀN':'Bình thường';$('of').className=s.overflow?'bad':'ok';$('lv').textContent=s.level_mv+' mV / ngưỡng '+(st.overflow_mv??'?')+' mV';
-$('fan').textContent=s.fan+' %';$('fm').textContent=s.fan_mode=='auto'?'tự động theo nhiệt độ':'cố định';
-$('pp').textContent=s.pump_in+' / '+s.pump_out+' %';$('wc').textContent=WC[s.wc.phase]||s.wc.phase;
-$('wcr').textContent=(s.wc.target_cm!=null?'mục tiêu '+f(s.wc.target_cm,'cm')+' · ':'')+'kết quả: '+s.wc.result;
-if(!settingsLoaded&&n.settings){settingsLoaded=true;for(const k in st){const e=$('s_'+k);if(e)e.value=st[k]}}
-}catch(e){$('hdr').textContent='Mất kết nối tới máy chủ'}}
-refresh();setInterval(refresh,2000);
+<section id="account"><h2>Tài khoản đăng nhập</h2><div class="grid">
+<div><label>Tên đăng nhập</label><input id="a_user" autocomplete="username"></div>
+<div><label>Mật khẩu mới</label><input id="a_pass" type="password" autocomplete="new-password" placeholder="ít nhất 4 ký tự, để trống = giữ"></div>
+<div><label>Nhập lại mật khẩu mới</label><input id="a_pass2" type="password" autocomplete="new-password"></div>
+</div><div class="row"><button onclick="saveAccount()">Lưu tài khoản</button></div>
+<div class="mut">Mặc định là admin / admin. Đổi xong, trình duyệt sẽ hỏi đăng nhập lại. Quên mật khẩu: xoá file data/auth.json của aquarium-web trên Pi để về admin / admin.</div></section>
+</main><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),v=id=>$(id).value;
+let sched=[],devices=[],schedDirty=false,accLoaded=false;
+function toast(t,bad){const e=$('toast');e.textContent=t;e.style.background=bad?'var(--bad)':'';e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',bad?6000:3000)}
+async function api(method,url,body){const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function restartMsg(list){const n={jarvis:'Jarvis',coreiot:'cầu nối CoreIOT',web:'trang này'};return list&&list.length?' Đang khởi động lại '+list.map(x=>n[x]||x).join(', ')+'…':''}
+
+// ---------------------------------------------------------------- status
+async function refresh(){let j;try{j=await api('GET','/api/status')}catch(e){$('hdr').textContent='Mất kết nối tới Pi';return}
+$('hdr').textContent=j.now+' · MQTT '+(j.mqtt?'đã kết nối':'mất kết nối');
+const n=j.node;$('t').textContent=n&&n.temperature_c!=null?Number(n.temperature_c).toFixed(2)+' °C':'–';$('te').textContent=n&&n.temperature_c==null?(n.temperature_error||''):'';
+$('node').textContent=!n?'chưa thấy':n.online?'Trực tuyến':'Mất kết nối';$('node').className=!n||!n.online?'bad':'ok';
+$('age').textContent=n?'cập nhật '+Math.round(n.age_s)+' giây trước':'';$('fw').textContent=n&&n.fw_version||'–';
+const a=$('nodelink');if(n&&n.ip){a.href='http://'+n.ip+'/';a.textContent=n.ip}else{a.removeAttribute('href');a.textContent='chưa biết IP'}
+$('overflow').hidden=!(n&&n.overflow);
+const sk=$('sockets');sk.textContent='';j.sockets.forEach(s=>{const d=el('div',null,'tile');d.append(el('span',s.label));
+const st=s.state=='on'?['Đang bật','on']:s.state=='off'?['Đang tắt','off']:['Không rõ','na'];const b=el('b');b.append(el('span',st[0],'pill '+st[1]));d.append(b);sk.append(d)});
+$('haerr').textContent=j.ha_error?('Không đọc được trạng thái ổ cắm: '+j.ha_error+'. Kiểm tra token Home Assistant bên dưới.'):'';
+if(!schedDirty){sched=j.schedule.map(x=>({...x}));drawSched()}
+$('events').textContent=j.events.length?'':'Chưa có';const ev=$('events');j.events.slice(0,8).forEach(e=>{ev.append(el('div',e.time+' · '+nameOf(e.entity_id)+' → '+(e.on?'bật':'tắt')+' ('+e.source+')'+(e.error?' · lỗi: '+e.error:''),e.error?'bad':''))});
+$('factory').hidden=!j.account.factory;if(!accLoaded){accLoaded=true;$('a_user').value=j.account.user}
+const ap=$('apply');ap.textContent='';j.apply.forEach(x=>{const tr=el('tr');tr.append(el('td',x.label));
+tr.append(el('td',x.pending?'đang khởi động lại…':x.time?(x.ok?'✓ xong lúc '+x.time:'✗ lỗi lúc '+x.time):'–',x.pending?'warn':x.time?(x.ok?'ok':'bad'):'mut'));
+tr.append(el('td',x.pending||x.ok?'':x.message||'','mut'));ap.append(tr)})}
+
+// -------------------------------------------------------------- schedule
+function nameOf(id){const d=devices.find(x=>x.entity_id==id)||sched.find(x=>x.entity_id==id);return d?d.name:id}
+function drawSched(){const tb=$('sched');tb.textContent='';if(!sched.length){const tr=el('tr');const td=el('td','Chưa có lịch nào','mut');td.colSpan=5;tr.append(td);tb.append(tr)}
+sched.forEach((e,i)=>{const tr=el('tr');tr.append(el('td',e.name||e.entity_id));
+for(const k of ['on','off']){const td=el('td'),inp=el('input');inp.type='time';inp.value=e[k];inp.oninput=()=>{e[k]=inp.value;schedDirty=true};td.append(inp);tr.append(td)}
+const td=el('td'),cb=el('input');cb.type='checkbox';cb.checked=e.enabled;cb.onchange=()=>{e.enabled=cb.checked;schedDirty=true};td.append(cb);tr.append(td);
+const ops=el('td');const on=el('button','Bật','sec small'),off=el('button','Tắt','sec small'),del=el('button','Xoá','sec small');
+on.onclick=()=>switchNow(e.entity_id,true);off.onclick=()=>switchNow(e.entity_id,false);del.onclick=()=>{sched.splice(i,1);schedDirty=true;drawSched()};
+ops.append(on,' ',off,' ',del);tr.append(ops);tb.append(tr)})}
+async function loadDevices(){try{devices=await api('GET','/api/devices')}catch(e){return toast('Lỗi: '+e.message,1)}
+const s=$('devsel');s.textContent='';devices.forEach(d=>{const o=el('option',d.name+' ('+d.entity_id+')');o.value=d.entity_id;s.append(o)});toast('Đã tải '+devices.length+' thiết bị')}
+function addEntry(){const id=v('devsel');if(!id)return toast('Chọn thiết bị trước',1);if(sched.some(e=>e.entity_id==id))return toast('Thiết bị này đã có lịch',1);
+sched.push({entity_id:id,name:nameOf(id),on:'07:00',off:'18:00',enabled:true});schedDirty=true;drawSched()}
+async function saveSchedule(){try{await api('PUT','/api/schedule',sched);schedDirty=false;toast('Đã lưu lịch');refresh()}catch(e){toast('Lỗi: '+e.message,1)}}
+async function switchNow(id,on){try{await api('POST','/api/schedule/switch',{entity_id:id,on});toast((on?'Đã bật ':'Đã tắt ')+nameOf(id))}catch(e){toast('Lỗi: '+e.message,1)}}
+
+// ---------------------------------------------------------------- jarvis
+const JF=['provider','gemini_model','gemini_voice','model','voice','tone','instructions','profile','learned_profile'];
+async function loadJarvis(){let j;try{j=await api('GET','/api/jarvis')}catch(e){$('jx').textContent='Không tải được cài đặt Jarvis: '+e.message;return}
+const p=$('j_provider');p.textContent='';for(const k in j.choices.providers){const o=el('option',j.choices.providers[k]);o.value=k;p.append(o)}
+for(const [id,list] of [['gvoices',j.choices.gemini_voices],['ovoices',j.choices.openai_voices]]){const d=$(id);d.textContent='';list.filter(x=>x).forEach(x=>{const o=el('option');o.value=x;d.append(o)})}
+JF.forEach(k=>$('j_'+k).value=j[k]||'');$('j_memory').value=j.memory.join('\n');$('jx').hidden=true;$('jform').hidden=false}
+async function saveJarvis(){const b={};JF.forEach(k=>b[k]=v('j_'+k));b.memory=v('j_memory').split('\n').map(x=>x.trim()).filter(x=>x);
+try{const r=await api('PUT','/api/jarvis',b);toast(r.restart.length?'Đã lưu.'+restartMsg(r.restart):'Không có gì thay đổi');refresh()}catch(e){toast('Lỗi: '+e.message,1)}}
+
+// --------------------------------------------------------------- secrets
+async function loadSecrets(){let list;try{list=await api('GET','/api/secrets')}catch(e){$('secrets').textContent='Lỗi: '+e.message;return}
+const box=$('secrets');box.textContent='';list.forEach(s=>{const d=el('div',null,'secret'),h=el('div',null,'head');
+const left=el('div');left.append(el('b',s.label),' ');left.append(s.set?el('code',s.masked):el('span','chưa đặt','warn'));
+if(s.differs)left.append(' ',el('span','(các dịch vụ đang dùng giá trị khác nhau)','warn'));if(s.missing_file)left.append(' ',el('span','(thiếu file cấu hình của một dịch vụ)','warn'));
+const btn=el('button','Thay','sec small');h.append(left,btn);d.append(h,el('div',s.hint,'mut'));
+const form=el('div',null,'row');form.hidden=true;const inp=el('input');inp.type='password';inp.placeholder='Dán giá trị mới';inp.autocomplete='off';
+const save=el('button','Lưu','small'),cancel=el('button','Huỷ','sec small');form.append(inp,save,cancel);d.append(form);
+btn.onclick=()=>{form.hidden=false;inp.focus()};cancel.onclick=()=>{form.hidden=true;inp.value=''};
+save.onclick=async()=>{try{const r=await api('PUT','/api/secrets/'+s.id,{value:inp.value});inp.value='';toast('Đã lưu '+s.label+'.'+restartMsg(r.restart));loadSecrets();refresh()}catch(e){toast('Lỗi: '+e.message,1)}};
+box.append(d)})}
+
+// ------------------------------------------------------------------ data
+const fmt=(x,d=2)=>x==null||isNaN(x)?'–':Number(x).toFixed(d);
+async function loadData(){let j;try{j=await api('GET','/api/data')}catch(e){$('d_info').textContent='Lỗi: '+e.message;return}
+if(!j.available){$('d_info').textContent='Không thấy thư mục dữ liệu aqua-ai trên Pi.';return}
+const l=j.last;if(l){$('d_p30').textContent=fmt(l.ai_pred_temp_30m)+' °C';$('d_p60').textContent=fmt(l.ai_pred_temp_60m)+' °C';
+$('d_now').textContent='Hiện tại '+fmt(l.ai_temp_now)+' °C';$('d_at').textContent='lúc '+String(l.ai_predicted_at||'').replace('T',' ').slice(0,16);
+$('d_anom').textContent=l.ai_anomaly?'Có':'Không';$('d_anom').className=l.ai_anomaly?'bad':'ok';$('d_anr').textContent=l.ai_anomaly?(l.ai_anomaly_reason||''):'điểm lệch '+fmt(l.ai_anomaly_score)}
+const m=j.model;if(m){$('d_rmse').textContent='±'+fmt(m.rmse_60m,3)+' °C';$('d_model').textContent='RMSE 60 phút (giữ nguyên: '+fmt(m.baseline_rmse_60m,3)+' °C), học '+m.train_samples+' phút, lúc '+String(m.trained_at).replace('T',' ').slice(0,16)}
+const tb=$('d_files');tb.textContent='';j.files.forEach(f=>{const tr=el('tr'),td=el('td'),a=el('a',f.path);a.href='/api/data/file/'+f.path;td.append(a);tr.append(td,el('td',(f.size/1024).toFixed(1)+' KB'),el('td',f.modified),el('td',f.info,'mut'));tb.append(tr)});
+if(j.plot){const im=el('img');im.src='/api/data/file/test_prediction.png';im.alt='Dự đoán trên ngày test';im.style.maxWidth='100%';$('d_plot').replaceChildren(im)}
+const ds=j.dataset;if(ds.last&&!v('d_to')){$('d_to').value=ds.last;const d=new Date(ds.last);d.setDate(d.getDate()-2);const f=d.toISOString().slice(0,10);$('d_from').value=f<ds.first?ds.first:f;$('d_from').min=$('d_to').min=ds.first;$('d_from').max=$('d_to').max=ds.last;drawSeries()}}
+function range(){return 'from='+encodeURIComponent(v('d_from'))+'&to='+encodeURIComponent(v('d_to'))}
+async function drawSeries(){let j;try{j=await api('GET','/api/data/series?'+range())}catch(e){return toast('Lỗi: '+e.message,1)}
+const svg=$('d_chart'),NS='http://www.w3.org/2000/svg';svg.textContent='';const pts=j.points;
+$('d_info').textContent=j.rows+' phút dữ liệu'+(j.step_min>1?', mỗi điểm là trung bình '+j.step_min+' phút':'');if(!pts.length)return;
+const ys=pts.flatMap(p=>[p[1],p[2]]).filter(x=>x!=null);if(!ys.length)return;let lo=Math.floor(Math.min(...ys)),hi=Math.ceil(Math.max(...ys));if(hi==lo)hi=lo+1;
+const W=800,H=220,L=34,B=18,x=i=>L+(W-L-6)*i/Math.max(1,pts.length-1),y=t=>6+(H-B-6)*(hi-t)/(hi-lo);
+const add=(tag,at,txt)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(txt)e.textContent=txt;svg.append(e)};
+for(let t=lo;t<=hi;t+=Math.max(1,Math.round((hi-lo)/4))){add('line',{x1:L,x2:W,y1:y(t),y2:y(t),stroke:'var(--line)'});add('text',{x:2,y:y(t)+4},t+'°')}
+[0,Math.floor(pts.length/2),pts.length-1].forEach(i=>add('text',{x:Math.min(x(i),W-90),y:H-4},pts[i][0].slice(5)));
+for(const [k,c] of [[2,'var(--warn)'],[1,'var(--acc)']]){let d='';pts.forEach((p,i)=>{if(p[k]==null)return;d+=(d&&pts[i-1]&&pts[i-1][k]!=null?'L':'M')+x(i).toFixed(1)+','+y(p[k]).toFixed(1)});
+add('path',{d,fill:'none',stroke:c,'stroke-width':1.6,'vector-effect':'non-scaling-stroke'})}}
+function exportCsv(){if(!v('d_from')||!v('d_to'))return toast('Chọn ngày trước',1);location.href='/api/data/export?'+range()}
+
+// -------------------------------------------------------------- firmware
+const FWS={QUEUED:'Chờ',INITIATED:'Bắt đầu',DOWNLOADING:'Đang tải',DOWNLOADED:'Đã tải',VERIFIED:'Chữ ký hợp lệ',UPDATING:'Đang cập nhật / tự kiểm tra',UPDATED:'Cập nhật xong',FAILED:'Thất bại'};
+let fwStaged=null;
+async function loadFw(){let j;try{j=await api('GET','/api/firmware')}catch(e){return}
+const n=j.node;$('f_cur').textContent=n&&n.fw_version||'–';$('f_curt').textContent=n?(n.fw_title||'')+(n.online?'':' · mất kết nối')+(n.pumps_running?' · bơm đang chạy':''):'chưa thấy AquaNode';
+const o=n&&n.ota;if(o&&o.fw_state&&o.fw_state!='IDLE'){$('f_state').textContent=(FWS[o.fw_state]||o.fw_state)+(o.fw_version?' '+o.fw_version:'');$('f_state').className=o.fw_state=='FAILED'?'bad':o.fw_state=='UPDATED'?'ok':'warn';
+$('f_err').textContent=o.fw_error||'';const busy=['DOWNLOADING','DOWNLOADED','VERIFIED','UPDATING'].includes(o.fw_state);$('f_barw').hidden=!busy;$('f_bar').style.width=(o.fw_progress||0)+'%'}else{$('f_state').textContent='Không có';$('f_state').className='';$('f_err').textContent='';$('f_barw').hidden=true}
+const b=j.bridge;let t='';if(b&&b.waiting)t='Đang chờ cầu nối CoreIOT nhận file…';else if(b&&b.last){const l=b.last;const at=new Date(l.at*1000).toLocaleTimeString('vi-VN');
+t=l.state=='SENT'?'Lần nạp gần nhất: đã gửi '+l.title+' '+l.version+' cho board lúc '+at+'.':'Lần nạp gần nhất ('+at+'): cầu nối từ chối – '+(({OTA_BUSY:'đang có một lần OTA khác',NODE_OFFLINE:'board mất kết nối',CHECKSUM_MISMATCH:'file hỏng khi chuyển',NO_FILE:'không thấy file',WRONG_TITLE:'sai loại board',BAD_SIZE:'kích thước sai',LOCAL_BROKER_DISCONNECTED:'mất kết nối broker'})[l.error]||l.error)+(l.detail?' ('+l.detail+')':'')+'.'}
+$('f_bridge').textContent=t;showStaged(j.staged)}
+function showStaged(s){fwStaged=s;$('f_staged').hidden=!s;if(!s)return;const tb=$('f_info');tb.textContent='';
+[['Firmware',s.title+' '+s.version],['Board',s.board],['Dung lượng',(s.size/1024).toFixed(1)+' KB'],['SHA-256',s.sha256],['Chữ ký','hợp lệ (khoá AquaNode)']].forEach(([k,v])=>{const tr=el('tr');tr.append(el('td',k,'mut'),el('td',v));tb.append(tr)})}
+async function uploadFw(file){if(!file)return;if(file.size>4*1024*1024)return toast('File quá lớn (tối đa 4 MB)',1);const fd=new FormData();fd.append('file',file);
+$('f_drop').textContent='Đang kiểm tra '+file.name+'…';try{const r=await fetch('/api/firmware/upload',{method:'POST',body:fd});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));showStaged(j.staged);toast('File hợp lệ: '+j.staged.title+' '+j.staged.version)}
+catch(e){toast(e.message,1)}finally{$('f_drop').textContent='Kéo thả file firmware vào đây, hoặc bấm để chọn file';$('f_file').value=''}}
+async function discardFw(){try{await api('DELETE','/api/firmware/upload');showStaged(null)}catch(e){toast('Lỗi: '+e.message,1)}}
+async function flashFw(){const s=fwStaged;if(!s)return;if(!confirm('Nạp '+s.title+' '+s.version+' vào AquaNode?\n\nBoard sẽ tải file, kiểm tra chữ ký rồi khởi động lại (khoảng 1–2 phút). Board từ chối nếu bơm đang chạy hoặc đang thay nước, và khoá bơm tắt trong lúc nạp. Nếu bản mới lỗi, board tự quay về bản đang chạy.'))return;
+try{await api('POST','/api/firmware/flash',{sha256:s.sha256,confirm:true});toast('Đã gửi file cho cầu nối CoreIOT, theo dõi trạng thái OTA ở trên');loadFw()}catch(e){toast(e.message,1)}}
+(()=>{const d=$('f_drop');d.onclick=()=>$('f_file').click();$('f_file').onchange=e=>uploadFw(e.target.files[0]);
+d.ondragover=e=>{e.preventDefault();d.classList.add('over')};d.ondragleave=()=>d.classList.remove('over');d.ondrop=e=>{e.preventDefault();d.classList.remove('over');uploadFw(e.dataTransfer.files[0])}})();
+
+// --------------------------------------------------------------- account
+async function saveAccount(){const u=v('a_user').trim(),p=v('a_pass');if(!u||/[\s:]/.test(u))return toast('Tên đăng nhập không được trống, không có dấu cách hay dấu :',1);
+if(p&&p.length<4)return toast('Mật khẩu cần ít nhất 4 ký tự',1);if(p!==v('a_pass2'))return toast('Hai ô mật khẩu chưa giống nhau',1);
+try{await api('PUT','/api/account',{user:u,password:p});$('a_pass').value=$('a_pass2').value='';toast('Đã đổi tài khoản. Trình duyệt sẽ hỏi đăng nhập lại.');setTimeout(()=>location.reload(),1500)}catch(e){toast('Lỗi: '+e.message,1)}}
+
+refresh();loadData();loadFw();loadJarvis();loadSecrets();setInterval(refresh,5000);setInterval(loadFw,3000);
 </script></body></html>

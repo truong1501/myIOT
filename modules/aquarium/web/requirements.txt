@@ -3,3 +3,5 @@ waitress==3.0.2
 paho-mqtt==2.1.0
 requests==2.32.3
 tzdata==2024.2
+ruamel.yaml==0.18.6
+cryptography==44.0.0

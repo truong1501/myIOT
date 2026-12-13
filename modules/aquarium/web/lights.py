@@ -1,4 +1,4 @@
-"""Light schedule logic (pure, unit-tested) and the scheduler loop."""
+"""On/off schedule for lights and sockets through Home Assistant (pure logic, unit-tested) and the scheduler loop."""
 from __future__ import annotations
 
 import json
@@ -51,7 +51,7 @@ def validate_schedule(raw) -> list[dict]:
     entries = [validate_entry(e) for e in raw]
     ids = [e["entity_id"] for e in entries]
     if len(ids) != len(set(ids)):
-        raise ValueError("mỗi đèn chỉ có một lịch")
+        raise ValueError("mỗi thiết bị chỉ có một lịch")
     return entries
 
 

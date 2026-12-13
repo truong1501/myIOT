@@ -1,0 +1,8 @@
+[Unit]
+Description=Restart hub services after a settings change on the aquarium web page
+
+[Path]
+PathExistsGlob=%h/hub/aquarium-web/data/apply/*.request
+
+[Install]
+WantedBy=default.target
