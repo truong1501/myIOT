@@ -1,0 +1,13 @@
+name: coreiot-bridge
+services:
+  bridge:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    # Outbound to Mosquitto (LAN) and CoreIOT (Internet). One port in: the OTA file server for the AquaNode,
+    # HTTPS 8443, published on the Pi's LAN address only (OTA_BIND_IP in .env; never forward it on the router).
+    ports:
+      - "${OTA_BIND_IP:-127.0.0.1}:8443:8443"
+    volumes:
+      - ./data/ota:/data/ota       # downloaded packages (git-ignored: **/data/)
+      - ./certs:/certs:ro          # server.pem + server.key from tools/make_ota_ca.sh (git-ignored)

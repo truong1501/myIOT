@@ -8,15 +8,25 @@ topic write aquarium/v1/tank_01/telemetry/water_temperature/+
 topic write aquarium/v1/tank_01/nodes/+/status
 topic write aquarium/v1/tank_01/nodes/+/state
 topic write aquarium/v1/tank_01/nodes/+/settings
+topic write aquarium/v1/tank_01/nodes/+/ota
+topic write aquarium/v1/tank_01/nodes/+/fw
 topic read aquarium/v1/tank_01/nodes/+/set/+
+# TinyML forecast (firmware 1.4.2+): room temperature/RH from the Jarvis sensor
+topic read aquarium/v1/tank_01/telemetry/room_environment
 topic write homeassistant/sensor/+/+/config
 topic write homeassistant/binary_sensor/+/+/config
 topic write homeassistant/number/+/+/config
+topic write homeassistant/select/+/+/config
 
 # --- modules/aquarium: web dashboard (hub service)
 user aquarium_web
 topic read aquarium/v1/tank_01/#
-topic write aquarium/v1/tank_01/nodes/+/set/+
+# explicit list: set/ota is for coreiot_bridge only (docs/ota.md)
+topic write aquarium/v1/tank_01/nodes/+/set/pump_in
+topic write aquarium/v1/tank_01/nodes/+/set/pump_out
+topic write aquarium/v1/tank_01/nodes/+/set/fan
+topic write aquarium/v1/tank_01/nodes/+/set/water_change
+topic write aquarium/v1/tank_01/nodes/+/set/settings
 
 # --- modules/jarvis-device: room temperature/humidity sensor
 user jarvis_01
@@ -24,9 +34,18 @@ topic write aquarium/v1/tank_01/telemetry/room_environment
 topic write aquarium/v1/tank_01/nodes/jarvis/status
 topic write homeassistant/sensor/+/+/config
 
+# --- hub: CoreIOT bridge (hub/coreiot-bridge), forwards to app.coreiot.io
+user coreiot_bridge
+topic read aquarium/v1/tank_01/#
+topic write aquarium/v1/tank_01/nodes/+/set/+
+
 # --- hub: Home Assistant
 user ha_01
 topic read homeassistant/#
 topic write homeassistant/status
 topic read aquarium/v1/tank_01/#
-topic write aquarium/v1/tank_01/nodes/+/set/+
+topic write aquarium/v1/tank_01/nodes/+/set/pump_in
+topic write aquarium/v1/tank_01/nodes/+/set/pump_out
+topic write aquarium/v1/tank_01/nodes/+/set/fan
+topic write aquarium/v1/tank_01/nodes/+/set/water_change
+topic write aquarium/v1/tank_01/nodes/+/set/settings

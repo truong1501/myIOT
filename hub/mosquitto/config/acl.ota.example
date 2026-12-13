@@ -1,0 +1,29 @@
+# OTA changes to hub/mosquitto/config/acl (docs/ota.md). NOT applied: merge by hand into acl, copy it to the Pi,
+# then `docker compose kill -s SIGHUP mosquitto`.
+#
+# 1. The AquaNode must publish its OTA progress and running version (else CoreIOT never sees fw_state):
+user aquanode_01
+topic write aquarium/v1/tank_01/nodes/+/ota
+topic write aquarium/v1/tank_01/nodes/+/fw
+#
+# 2. Only the CoreIOT bridge may start an OTA. Mosquitto ACLs only allow, so the other users lose the wildcard
+#    set/+ and get the explicit command list instead (same commands as today, minus ota):
+user aquarium_web
+topic read aquarium/v1/tank_01/#
+topic write aquarium/v1/tank_01/nodes/+/set/pump_in
+topic write aquarium/v1/tank_01/nodes/+/set/pump_out
+topic write aquarium/v1/tank_01/nodes/+/set/fan
+topic write aquarium/v1/tank_01/nodes/+/set/water_change
+topic write aquarium/v1/tank_01/nodes/+/set/settings
+
+user ha_01
+topic read homeassistant/#
+topic write homeassistant/status
+topic read aquarium/v1/tank_01/#
+topic write aquarium/v1/tank_01/nodes/+/set/pump_in
+topic write aquarium/v1/tank_01/nodes/+/set/pump_out
+topic write aquarium/v1/tank_01/nodes/+/set/fan
+topic write aquarium/v1/tank_01/nodes/+/set/water_change
+topic write aquarium/v1/tank_01/nodes/+/set/settings
+#
+# 3. coreiot_bridge keeps `topic write aquarium/v1/tank_01/nodes/+/set/+` (includes set/ota). Unchanged.

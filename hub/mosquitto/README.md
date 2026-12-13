@@ -54,6 +54,7 @@ To delete a user, use `mosquitto_passwd -D /mosquitto/config/passwords <user>` a
 | `aquarium_web` | aquarium dashboard | `~/hub/aquarium-web/.env` |
 | `jarvis_01` | Jarvis device | `modules/jarvis-device/firmware/include/secrets.h` |
 | `ha_01` | Home Assistant | HA → Settings → Devices & services → MQTT |
+| `coreiot_bridge` | CoreIOT bridge | `~/hub/coreiot-bridge/.env` |
 
 ## Home Assistant integration
 

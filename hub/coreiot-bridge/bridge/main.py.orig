@@ -1,0 +1,105 @@
+"""CoreIOT bridge: Mosquitto on the Pi <-> CoreIOT (app.coreiot.io) through the ThingsBoard Gateway API.
+
+The bridge logs in to CoreIOT as ONE gateway device (its access token). CoreIOT then creates one device per node
+on the first v1/gateway/connect: "AquaNode tank_01" and "Jarvis room tank_01". The firmware does not change.
+Run: python -m bridge.main   (env: see .env.example)
+"""
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import ssl
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import paho.mqtt.client as mqtt
+
+from .core import Bridge, Config
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("coreiot-bridge")
+
+
+def env(name: str, default: str | None = None) -> str:
+    value = os.environ.get(name, default)
+    if value is None or value == "":
+        raise SystemExit(f"missing environment variable {name} (see .env.example)")
+    return value
+
+
+def flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def main() -> None:
+    cfg = Config(tank_id=env("TANK_ID", "tank_01"),
+                 aquanode_name=os.environ.get("AQUANODE_DEVICE_NAME", ""),
+                 jarvis_name=os.environ.get("JARVIS_DEVICE_NAME", ""),
+                 telemetry_min_interval_s=float(env("TELEMETRY_MIN_INTERVAL_S", "2")))
+
+    local = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"coreiot-bridge-{cfg.tank_id}")
+    local.username_pw_set(env("MQTT_USER", "coreiot_bridge"), env("MQTT_PASSWORD"))
+    local.reconnect_delay_set(1, 30)
+
+    cloud = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"myiot-gateway-{cfg.tank_id}")
+    cloud.username_pw_set(env("COREIOT_TOKEN"))  # ThingsBoard: access token in the username, no password
+    cloud.reconnect_delay_set(1, 60)
+    cloud.max_queued_messages_set(1000)  # rides out a short Internet drop, then drops the oldest work
+    tls = flag("COREIOT_TLS")
+    if tls:
+        cloud.tls_set(cert_reqs=ssl.CERT_REQUIRED)  # system CA bundle
+    cloud_host = env("COREIOT_HOST", "app.coreiot.io")
+    cloud_port = int(env("COREIOT_PORT", "8883" if tls else "1883"))
+
+    def local_publish(topic: str, payload: str) -> bool:
+        return local.is_connected() and local.publish(topic, payload, qos=1).rc == mqtt.MQTT_ERR_SUCCESS
+
+    def cloud_publish(topic: str, payload: str) -> bool:
+        # QoS 1 is queued by paho while offline, so telemetry survives a reconnect.
+        return cloud.publish(topic, payload, qos=1).rc in (mqtt.MQTT_ERR_SUCCESS, mqtt.MQTT_ERR_NO_CONN)
+
+    bridge = Bridge(cfg, local_publish, cloud_publish)
+    rpc_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="rpc")  # an RPC waits up to 4 s
+
+    def on_local_connect(client, _u, _f, reason, _p):
+        if reason.is_failure:
+            log.error("Mosquitto refused the bridge: %s (check user/password/ACL)", reason)
+            return
+        log.info("connected to Mosquitto")
+        client.subscribe(f"{cfg.base}/#", qos=1)  # retained status/settings arrive right away
+
+    def on_cloud_connect(client, _u, _f, reason, _p):
+        if reason.is_failure:
+            log.error("CoreIOT refused the gateway: %s (check COREIOT_TOKEN, and that the device is a gateway)",
+                      reason)
+            return
+        log.info("connected to CoreIOT %s:%s", cloud_host, cloud_port)
+        client.subscribe("v1/gateway/rpc", qos=1)
+        bridge.on_cloud_connected()
+
+    local.on_connect = on_local_connect
+    local.on_message = lambda _c, _u, msg: bridge.on_local(msg.topic, msg.payload)
+    local.on_disconnect = lambda *_a: log.warning("Mosquitto disconnected")
+    cloud.on_connect = on_cloud_connect
+    cloud.on_message = lambda _c, _u, msg: rpc_pool.submit(bridge.on_rpc, msg.payload)
+    cloud.on_disconnect = lambda *_a: log.warning("CoreIOT disconnected")
+
+    local.connect_async(env("MQTT_HOST"), int(env("MQTT_PORT", "1883")), keepalive=30)
+    cloud.connect_async(cloud_host, cloud_port, keepalive=60)
+    local.loop_start()
+    cloud.loop_start()
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_a: stop.set())
+    signal.signal(signal.SIGINT, lambda *_a: stop.set())
+    while not stop.wait(1.0):
+        bridge.flush()  # sends telemetry held back by the rate limit
+    log.info("stopping")
+    local.loop_stop()
+    cloud.loop_stop()
+    rpc_pool.shutdown(wait=False)
+
+
+if __name__ == "__main__":
+    main()
