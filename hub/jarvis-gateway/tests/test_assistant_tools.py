@@ -424,12 +424,65 @@ def test_both_configs_tell_the_model_about_the_aquarium_screen():
 
 def test_real_config_is_valid():
     config = yaml.safe_load((ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
-    assert config["devices"]["switch.aquarium_socket_outlet_3"]["name"] == "đèn màn hình"  # the Pi moved off this socket
-    assert config["presence_light"]["entity"] in config["devices"]
+    assert config["devices"]["switch.aquarium_socket_outlet_3"]["fallback_name"] == "sưởi hồ"  # SC3, the heater
+    if config.get("presence_light"):
+        assert config["presence_light"]["entity"] in config["devices"]
     assert config["todo_entity"] == "todo.shopping_list"
-    for steps in config["scenes"].values():
+    for steps in (config.get("scenes") or {}).values():
         for step in steps:
             if "device" in step:
                 assert step["device"] in config["devices"]
                 assert step["action"] in ("on", "off")  # unquoted YAML on/off would become booleans
                 assert not (config["devices"][step["device"]].get("critical") and step["action"] == "off")
+
+
+def test_control_screen_tool_asks_for_the_control_mode(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    assert "show_control_screen" not in [t["name"] for t in tools.definitions()]
+    tools.end_requested = False
+    assert "show_control_screen" in [t["name"] for t in tools.definitions()]
+    assert call(tools, "show_control_screen") == {"ok": True}
+    assert tools.end_requested is True and tools.requested_mode == "control"
+    assert requests == []
+
+
+def test_voice_false_device_is_hidden_from_the_model(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {**tools.devices, "number.bom": {"name": "bơm xả", "voice": False, "on_value": 100}}
+    enums = {t["name"]: t["parameters"]["properties"]["entity_id"]["enum"] for t in tools.definitions()
+             if t["name"] in ("control_device", "get_device_state")}
+    assert all("number.bom" not in e for e in enums.values())
+    assert "number.bom" not in tools.device_prompt()
+    assert "error" in call(tools, "control_device", entity_id="number.bom", action="on")
+    assert "error" in call(tools, "get_device_state", entity_id="number.bom")
+    assert requests == []
+
+
+def test_names_come_from_home_assistant_with_override_and_fallback(tmp_path, monkeypatch):
+    import tools as tools_module
+    monkeypatch.setattr(tools_module, "FRIENDLY_NAMES", {})
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"switch.a": {"fallback_name": "dự phòng"}, "switch.b": {"name": "tên riêng"}, "switch.c": {}}
+    assert tools.device_name("switch.a") == "dự phòng" and tools.device_name("switch.c") == "switch.c"
+
+    async def states(entity_id):
+        tools_module.FRIENDLY_NAMES[entity_id] = {"switch.a": "Lọc nước", "switch.b": "HA B"}.get(entity_id, "")
+        return {}
+
+    tools.get_device_state = states
+    asyncio.run(tools.load_names())
+    assert tools.device_name("switch.a") == "Lọc nước"  # Home Assistant wins over the fallback
+    assert tools.device_name("switch.b") == "tên riêng"  # an explicit name wins over Home Assistant
+    assert "- Lọc nước: switch.a" in tools.device_prompt()
+
+
+def test_get_device_state_remembers_the_friendly_name(tmp_path, monkeypatch):
+    import httpx
+    import tools as tools_module
+    monkeypatch.setattr(tools_module, "FRIENDLY_NAMES", {})
+    tools, _ = make_tools(tmp_path)
+    tools.devices = {"switch.a": {}}
+    tools.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(
+        200, json={"state": "on", "attributes": {"friendly_name": "Máy nóng"}})))
+    assert asyncio.run(tools.get_device_state("switch.a"))["device"] == "Máy nóng"
+    assert tools.device_name("switch.a") == "Máy nóng"

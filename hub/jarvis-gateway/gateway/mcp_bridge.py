@@ -63,7 +63,7 @@ class TimedTools(Tools):
 
 
 def tool_list(tools):
-    names = "; ".join(f"{d['name']} = {entity}" for entity, d in tools.devices.items())
+    names = "; ".join(f"{tools.device_name(entity)} = {entity}" for entity in tools.voice_devices())
     result = []
     for tool in tools.definitions():
         if tool["name"] not in EXPOSED:
@@ -97,6 +97,7 @@ async def handle(tools, message):
     elif method == "ping":
         reply["result"] = {}
     elif method == "tools/list":
+        await tools.load_names()
         reply["result"] = {"tools": tool_list(tools)}
     elif method == "tools/call":
         name = params.get("name")

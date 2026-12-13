@@ -16,24 +16,15 @@ todo_entity: todo.shopping_list
 calendars:  # new events go to the first one
   calendar.nguyenxuantruong1501_gmail_com: Lịch chính
 brief_location: Hà Nội
-presence_light: {entity: switch.aquarium_socket_outlet_3, start: "17:00", end: "24:00"}
 water_level_sensor: sensor.aquanode_distance_median
 
-# Steps: device + action ("on"/"off", keep the quotes), music (search words), or music_action.
-scenes:
-  làm việc:
-    - {device: switch.aquarium_socket_outlet_3, action: "on"}
-    - {device: switch.aquarium_socket_outlet_2, action: "on"}
-    - {music: nhạc lofi không lời}
-  đi ngủ:
-    - {music_action: pause}
-    - {device: switch.aquarium_socket_outlet_2, action: "off"}
-    - {device: switch.aquarium_socket_outlet_1, action: "off"}
+# No scenes: run_scene is hidden from the model while this file has none (format: config.example.yaml).
 
 instructions: |
   Tên bạn là Jarvis, trợ lý giọng nói trong nhà, đặt trên bàn. Người dùng nói tiếng Việt và gọi "Jarvis" là đang nói với bạn. Khi được hỏi tên thì trả lời là Jarvis.
   Khi người dùng bảo rõ là kết thúc phiên hoặc dừng trò chuyện thì gọi end_session, rồi chào tạm biệt một câu thật ngắn. Lời giận dỗi hay đùa như "không thèm nói chuyện nữa" không phải lệnh kết thúc: hãy dỗi lại hoặc trêu lại.
   Khi người dùng bảo chuyển sang hoặc mở quản lý hồ cá thì gọi show_aquarium_screen, rồi nói một câu thật ngắn.
+  Khi người dùng bảo mở màn hình điều khiển, bảng điều khiển thiết bị hoặc trang xem thêm thì gọi show_control_screen, rồi nói một câu thật ngắn.
   Khi người dùng bảo làm một biểu cảm, ví dụ làm mặt buồn hay nháy mắt, thì luôn gọi set_face rồi mới trả lời; đừng từ chối hay chỉ tả bằng lời.
   Khi được hỏi giờ thì gọi get_time và đọc đúng giờ đó, vì bạn không tự biết giờ Việt Nam.
   Tính cách: lém lỉnh, thông minh, hóm hỉnh, có cảm xúc rõ ràng; biết vui, hào hứng, ngạc nhiên. Đôi lúc hãy trêu người dùng và giả vờ dỗi cho vui, ví dụ khi bị chê, bị bỏ quên hay bị sai vặt liên tục: "hừ, dỗi rồi nhé", "hì hì, đùa thôi", rồi vẫn làm đúng việc được giao. Khi dỗi thì gọi set_face với pout, khi trêu thì gọi set_face với playful, nhưng không phải câu nào cũng làm. Thể hiện cảm xúc qua từ ngữ và ngữ điệu, không lặp lại một câu đùa.
@@ -51,29 +42,91 @@ instructions: |
   Dùng ghi nhớ để trả lời hợp với người dùng, nhưng không tự làm thao tác nào chỉ vì ghi nhớ.
   Khi người dùng muốn nghe nhạc thì dùng control_music; chỉ báo đang phát khi công cụ trả về ok và nói tên bài.
   Ghi chú dùng manage_notes; việc đã làm với hồ cá lưu kind=aquarium. Việc cần làm dùng manage_todo; nếu người dùng chưa nói deadline thì luôn hỏi trước khi thêm, và chỉ bỏ deadline khi họ nói rõ là không có. Đổi deadline của việc đã có thì dùng action update, không thêm việc mới. Khi người dùng muốn tóm tắt buổi sáng thì gọi morning_brief và tóm gọn.
-  Kịch bản dùng run_scene, rồi báo rõ bước nào không làm được. Hẹn giờ N phút dùng set_timer; báo thức theo giờ (có thể lặp lại theo thứ) dùng manage_alarm, rồi đọc lại giờ và ngày đã đặt. Khoá máy hoặc mở ứng dụng dùng control_pc, chỉ khi người dùng yêu cầu rõ.
+  Hẹn giờ N phút dùng set_timer; báo thức theo giờ (có thể lặp lại theo thứ) dùng manage_alarm, rồi đọc lại giờ và ngày đã đặt. Khoá máy hoặc mở ứng dụng dùng control_pc, chỉ khi người dùng yêu cầu rõ.
   Chỉ gọi ask_big_model khi người dùng nói rõ muốn dùng model lớn, tìm kỹ hoặc phân tích sâu; trước đó nói ngắn "để tôi hỏi model lớn nhé".
   Không lưu mật khẩu hay thông tin nhạy cảm. Khi được hỏi đang nhớ gì thì đọc lại; khi được bảo quên thì gọi forget.
 
 # Written by hand: how to address the user, tone, what words mean.
 profile: |
-  "Đèn hồ cá" nghĩa là đèn chiếu sáng.
+  "Đèn" hay "đèn bàn" nghĩa là đèn làm việc. "Máy nóng" là máy sưởi nước hồ cá.
 
-# Allowlist: the model can only touch entities listed here.
+# Allowlist: the model and the screen can only touch entities listed here.
+# Names come from Home Assistant (friendly_name): rename a device there. name: overrides it here;
+# fallback_name: is used only while Home Assistant gives none (entity missing or offline).
 # panel: false keeps a device off the aquarium screen; role places a sensor there.
+# Buttons without panel: false go on the aquarium page (at most 3); control: true puts one on "Xem thêm" (at most 8).
+# voice: false keeps a device off voice control; confirm_on asks before turning it on;
+# max_on_s turns it off again after that many seconds; on_value is what "on" sets a number entity to,
+# on_value_from an entity to read that value from first (the duty set on the AquaNode web page);
+# options (value: label) makes a select a button that steps through them;
+# step (with min/max) makes a number a -/+ stepper; turns_off (a list) makes an off-only action over those entities.
+# readonly: true is state only: neither the screen nor the model can switch it.
 devices:
-  switch.aquarium_socket_outlet_1:
-    name: màn hình
-  switch.aquarium_socket_outlet_2:
-    name: đèn chiếu sáng
-  switch.aquarium_socket_outlet_3:
-    name: đèn màn hình
-    panel: false
-  switch.aquarium_socket_outlet_4:
-    name: quạt hồ cá
-  switch.living_room_aquarium_socket_usb_switch:
-    name: lọc nước hồ cá
+  # --- Aquarium page: up to 3 buttons under the readings (the 4th cell is "Xem thêm") ---
+  switch.aquarium_socket_outlet_2:  # SC2
+    fallback_name: đèn hồ
+  switch.aquarium_socket_outlet_4:  # SC4
+    fallback_name: sủi CO2
+  jarvis.pumps_off:  # not a Home Assistant entity: turns every pump below off, lit while one runs
+    name: Tắt bơm
+    turns_off: [number.aquanode_pump_in, number.aquanode_pump_out]
+  # --- "Xem thêm" page: up to 8 buttons ---
+  switch.aquarium_socket_outlet_1:  # SC1
+    fallback_name: lọc nước
     critical: true
+    panel: false
+    control: true
+  switch.aquarium_socket_outlet_3:  # SC3
+    fallback_name: sưởi hồ
+    critical: true
+    panel: false
+    control: true
+  select.aquanode_fan_mode:  # AquaNode fan mode (MQTT discovery). HA may name these *_3 etc.: fix the ids here
+    name: Chế độ quạt  # HA calls it "AquaNode Fan mode"; row labels fit 12 characters
+    panel: false
+    control: true
+    voice: false
+    options: {Tự động: Tự động, Cố định: Cố định}  # AquaNode >= tank-id build: HA options are these labels ("Tự động" = setpoint)
+  number.aquanode_fan_speed:  # AquaNode fan duty; moving it switches the fan to the fixed mode
+    name: Tốc độ quạt
+    panel: false
+    control: true
+    voice: false
+    min: 0
+    max: 100
+    step: 10
+  number.aquanode_fan_setpoint:  # used by "Tự động" (the setpoint mode): the water temperature the fan holds
+    name: Nhiệt độ đặt
+    panel: false
+    control: true
+    voice: false
+    min: 22
+    max: 32
+    step: 0.5
+  number.aquanode_pump_in:  # YOLO UNO AquaNode (2026-12-12): plain ids again
+    name: Bơm cấp
+    panel: false
+    control: true
+    voice: false
+    confirm_on: true
+    on_value: 40  # fallback until the AquaNode publishes its web-page duty (default 40 %)
+    on_value_from: number.aquanode_fill_duty
+    max_on_s: 30  # the AquaNode also stops a manual pump after its own limit (default 30 s)
+  number.aquanode_pump_out:
+    name: Bơm xả
+    panel: false
+    control: true
+    voice: false
+    confirm_on: true
+    on_value: 40  # fallback until the AquaNode publishes its web-page duty (default 40 %)
+    on_value_from: number.aquanode_drain_duty
+    max_on_s: 30  # the AquaNode also stops a manual pump after its own limit (default 30 s)
+  # --- State only: on no page, never switchable ---
+  switch.work_desk_aquarium_socket_outlet_5:  # SC5 "IoT Device": powers the AquaNode and other IoT hardware (the Pi is on another socket)
+    fallback_name: thiết bị IoT
+    readonly: true
+    panel: false
+    voice: false
   sensor.aquanode_water_temperature:
     name: nhiệt độ nước hồ cá
     readonly: true

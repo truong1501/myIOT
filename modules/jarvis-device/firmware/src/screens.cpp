@@ -192,8 +192,19 @@ const int TITLE_H = 26;
 const int GAP = 3;
 const int INFO_H = 78;
 const int WATER_W = 150;
-const int BUTTON_COLUMNS = 2;
-const int MAX_BUTTONS = 4;
+const int BUTTON_COLUMNS = 2;          // aquarium page: a 2x2 grid under the readings
+const int MAX_BUTTONS = 3;             // ...of devices, the fourth cell is "Xem thêm"
+const int MAX_CONTROL_BUTTONS = 8;     // ...of devices, the last cell is "< Hồ cá"
+const int MAX_ANY_BUTTONS = MAX_CONTROL_BUTTONS + 1;
+const int NAV_CELL = -1;               // a Cell's deviceIndex for the page button
+// "Xem thêm": on/off devices as a row of tiles, then each select and stepper as a full-width row with its name on the
+// left. The title bar goes back to "Hồ cá".
+const int TILE_COLUMNS = 2;
+const int TILE_H = 36;
+const int ROW_MAX_H = 44;
+const int ROW_LABEL_W = 108;           // "Nhiệt độ đặt" is 96 px in the 8 px font
+const int ROW_BUTTON_W = 46;           // "-" and "+" of a stepper row
+const int ROW_INSET = 4;
 const int NOTICE_Y = 223;
 const int BODY_BOTTOM = SCREEN_H - GAP;
 
@@ -207,14 +218,33 @@ const Rect CANCEL_BUTTON = {CONFIRM_BUTTON.x + DIALOG_BUTTON_W + DIALOG_BUTTON_G
 
 struct Cell {
   Rect rect;
-  int deviceIndex;
+  int deviceIndex;  // NAV_CELL: "Xem thêm" on the aquarium page
+  bool row;         // drawn as a row (select or stepper on "Xem thêm"), not a tile
 };
+
+bool isRowDevice(const AquariumDevice &device) { return device.stepper || !device.options.empty(); }
+
+// Parts of a row: the button of a select, the "-" and "+" of a stepper.
+Rect rowControls(const Rect &row) {
+  const int x = row.x + ROW_LABEL_W;
+  return {x, row.y + ROW_INSET, row.x + row.w - ROW_INSET - x, row.h - 2 * ROW_INSET};
+}
+
+Rect rowMinus(const Rect &row) {
+  const Rect area = rowControls(row);
+  return {area.x, area.y, ROW_BUTTON_W, area.h};
+}
+
+Rect rowPlus(const Rect &row) {
+  const Rect area = rowControls(row);
+  return {area.x + area.w - ROW_BUTTON_W, area.y, ROW_BUTTON_W, area.h};
+}
 
 struct AquariumLayout {
   Rect title;
   Rect body;
   Rect info;
-  Cell buttons[MAX_BUTTONS];
+  Cell buttons[MAX_ANY_BUTTONS];
   int buttonCount;
 };
 
@@ -230,17 +260,44 @@ AquariumLayout aquariumLayout(const AquariumView &view) {
   layout.title = {0, 0, SCREEN_W, TITLE_H};
   const int bottom = view.notice.length() ? NOTICE_Y : BODY_BOTTOM;
   layout.body = {GAP, TITLE_H + GAP, SCREEN_W - 2 * GAP, bottom - TITLE_H - GAP};
-  if (!view.known || view.showSystem) return layout;
+  if (!view.known || view.page == AquariumPage::System) return layout;
+
+  if (view.page == AquariumPage::Control) {
+    int tiles[MAX_CONTROL_BUTTONS], rows[MAX_CONTROL_BUTTONS], tileCount = 0, rowCount = 0;
+    for (int i = 0; i < (int)view.devices.size() && tileCount + rowCount < MAX_CONTROL_BUTTONS; i++) {
+      const AquariumDevice &device = view.devices[i];
+      if (!device.control || device.readonly) continue;
+      if (isRowDevice(device)) rows[rowCount++] = i;
+      else tiles[tileCount++] = i;
+    }
+    const int tileRows = (tileCount + TILE_COLUMNS - 1) / TILE_COLUMNS;
+    const Rect tileArea = {layout.body.x, layout.body.y, layout.body.w, tileRows * TILE_H + (tileRows ? (tileRows - 1) * GAP : 0)};
+    for (int i = 0; i < tileCount; i++) {
+      Cell &cell = layout.buttons[layout.buttonCount++];
+      cell.deviceIndex = tiles[i];
+      cell.rect = gridCell(tileArea, TILE_COLUMNS, tileRows, i);
+    }
+    const int top = tileArea.y + tileArea.h + (tileRows ? GAP : 0);
+    const int rowH = rowCount ? min(ROW_MAX_H, (layout.body.y + layout.body.h - top - (rowCount - 1) * GAP) / rowCount) : 0;
+    for (int i = 0; i < rowCount; i++) {
+      Cell &cell = layout.buttons[layout.buttonCount++];
+      cell.deviceIndex = rows[i];
+      cell.row = true;
+      cell.rect = {layout.body.x, top + i * (rowH + GAP), layout.body.w, rowH};
+    }
+    return layout;
+  }
 
   layout.info = {layout.body.x, layout.body.y, layout.body.w, INFO_H};
   for (int i = 0; i < (int)view.devices.size(); i++) {
-    if (!view.devices[i].readonly && layout.buttonCount < MAX_BUTTONS) layout.buttons[layout.buttonCount++].deviceIndex = i;
+    const AquariumDevice &device = view.devices[i];
+    if (device.panel && !device.readonly && layout.buttonCount < MAX_BUTTONS) layout.buttons[layout.buttonCount++].deviceIndex = i;
   }
-  if (layout.buttonCount > 0) {
-    const Rect rest = {layout.body.x, layout.info.y + INFO_H + GAP, layout.body.w, layout.body.h - INFO_H - GAP};
-    const int rows = (layout.buttonCount + BUTTON_COLUMNS - 1) / BUTTON_COLUMNS;
-    for (int i = 0; i < layout.buttonCount; i++) layout.buttons[i].rect = gridCell(rest, BUTTON_COLUMNS, rows, i);
-  }
+  // "Xem thêm" always takes the fourth cell, the bottom right, wherever the devices end.
+  const Rect rest = {layout.body.x, layout.info.y + INFO_H + GAP, layout.body.w, layout.body.h - INFO_H - GAP};
+  for (int i = 0; i < layout.buttonCount; i++) layout.buttons[i].rect = gridCell(rest, BUTTON_COLUMNS, 2, i);
+  layout.buttons[layout.buttonCount].deviceIndex = NAV_CELL;
+  layout.buttons[layout.buttonCount++].rect = gridCell(rest, BUTTON_COLUMNS, 2, MAX_BUTTONS);
   return layout;
 }
 
@@ -264,19 +321,49 @@ struct ButtonColors {
   uint16_t fill, text;
 };
 
-const ButtonColors BUTTON_PALETTE[MAX_BUTTONS] = {
+const ButtonColors BUTTON_PALETTE[MAX_ANY_BUTTONS] = {
     {lgfx::color565(245, 166, 35), COLOR_BLACK},  // amber: white text would not read on it
     {lgfx::color565(30, 110, 230), COLOR_WHITE},
     {lgfx::color565(20, 150, 80), COLOR_WHITE},
     {lgfx::color565(130, 70, 220), COLOR_WHITE},
+    {lgfx::color565(0, 150, 170), COLOR_WHITE},
+    {lgfx::color565(200, 60, 120), COLOR_WHITE},
+    {lgfx::color565(210, 120, 30), COLOR_WHITE},
+    {lgfx::color565(70, 130, 180), COLOR_WHITE},
+    {lgfx::color565(160, 160, 40), COLOR_WHITE},
 };
+
+const char *pageTitle(AquariumPage page) {
+  switch (page) {
+    case AquariumPage::Control: return "Xem thêm";
+    case AquariumPage::System: return "Hệ thống";
+    default: return "Hồ cá";
+  }
+}
+
+// The right side names the page a touch on the bar opens.
+const char *nextPageHint(AquariumPage page) {
+  return page == AquariumPage::Main ? "Hệ thống >" : "< Hồ cá";
+}
+
+// The house at the left of the title bar leaves the aquarium screens for the clock.
+const Rect HOME_BUTTON = {0, 0, 40, TITLE_H};
+
+void drawHomeIcon(LGFX_Sprite &canvas, const Rect &r, uint16_t color) {
+  const int cx = r.x + r.w / 2, top = r.y + 5, roofBottom = top + 7, base = r.y + r.h - 5;
+  canvas.fillTriangle(cx, top, cx - 10, roofBottom, cx + 10, roofBottom, color);
+  canvas.fillRect(cx - 7, roofBottom, 14, base - roofBottom, color);
+  canvas.fillRect(cx - 2, base - 6, 4, 6, COLOR_BAR);  // the door
+}
 
 void drawTitleBar(LGFX_Sprite &canvas, const Rect &bar, const AquariumView &view) {
   canvas.fillRect(bar.x, bar.y, bar.w, bar.h, COLOR_BAR);
   const int y = bar.y + (bar.h - TEXT_H) / 2;
-  putText(canvas, view.showSystem ? "Hệ thống" : "Hồ cá", MARGIN, y, textdatum_t::top_left, COLOR_WHITE);
+  drawHomeIcon(canvas, HOME_BUTTON, COLOR_WHITE);
+  canvas.drawFastVLine(HOME_BUTTON.x + HOME_BUTTON.w, bar.y + 4, bar.h - 8, COLOR_MUTED);
+  putText(canvas, pageTitle(view.page), HOME_BUTTON.x + HOME_BUTTON.w + MARGIN, y, textdatum_t::top_left, COLOR_WHITE);
   if (view.linkWarning.length()) putText(canvas, view.linkWarning.c_str(), SCREEN_W / 2, y, textdatum_t::top_center, COLOR_RED);
-  putText(canvas, view.showSystem ? "< Hồ cá" : "Hệ thống >", SCREEN_W - MARGIN, y, textdatum_t::top_right, COLOR_MUTED);
+  putText(canvas, nextPageHint(view.page), SCREEN_W - MARGIN, y, textdatum_t::top_right, COLOR_MUTED);
 }
 
 // Whole numbers lose the ".0"; a state that is not a number returns false.
@@ -344,14 +431,121 @@ void drawInfoPanel(LGFX_Sprite &canvas, const Rect &info, const AquariumView &vi
   drawInfoLine(canvas, info, 2, "Mực", value);
 }
 
-// On is the device's colour and off is grey, so the button needs no state written on it.
-void drawDeviceButton(LGFX_Sprite &canvas, const Rect &rect, const AquariumDevice &device, int position, bool offline) {
-  ButtonColors colors = {COLOR_DIM, COLOR_DIM_TEXT};
-  if (!offline && device.state == "on") colors = BUTTON_PALETTE[position];
-  else if (!offline && device.state == "off") colors = {COLOR_OFF, COLOR_WHITE};
+// Lit (the device's colour) is on, grey is off: no "Bật"/"Tắt" written. A device Home Assistant does not know, or any
+// device while the gateway is lost, is dimmed with a small "?" in its corner.
+const ButtonColors OFF_COLORS = {COLOR_OFF, COLOR_WHITE};
+const ButtonColors DIM_COLORS = {COLOR_DIM, COLOR_DIM_TEXT};
+
+void drawButtonFrame(LGFX_Sprite &canvas, const Rect &rect, const AquariumDevice &device, ButtonColors colors, bool unknown) {
   canvas.fillRoundRect(rect.x, rect.y, rect.w, rect.h, CORNER, colors.fill);
   if (device.pending) canvas.drawRoundRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2, CORNER, COLOR_WHITE);
-  putFitted(canvas, device.name.c_str(), rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w - MARGIN, textdatum_t::middle_center, colors.text);
+  if (unknown) putText(canvas, "?", rect.x + rect.w - 6, rect.y + 3, textdatum_t::top_right, COLOR_DIM_TEXT);
+}
+
+// A stepper: the name on top, then "-", the value and "+" across the bottom. Lit above zero, grey at zero.
+void drawStepperButton(LGFX_Sprite &canvas, const Rect &rect, const AquariumDevice &device, int position, bool offline) {
+  char *end;
+  const double value = strtod(device.state.c_str(), &end);
+  const bool known = !offline && end != device.state.c_str() && *end == '\0';
+  const ButtonColors colors = !known ? DIM_COLORS : value > 0 ? BUTTON_PALETTE[position] : OFF_COLORS;
+  drawButtonFrame(canvas, rect, device, colors, !known);
+  const int middle = rect.y + rect.h / 2, third = rect.w / 3;
+  putFitted(canvas, device.name.c_str(), rect.x + rect.w / 2, middle - 11, rect.w - 2 * MARGIN, textdatum_t::middle_center, colors.text);
+  canvas.setTextSize(2);
+  putText(canvas, "-", rect.x + third / 3 + 4, middle + 11, textdatum_t::middle_center, colors.text);
+  putText(canvas, "+", rect.x + rect.w - third / 3 - 4, middle + 11, textdatum_t::middle_center, colors.text);
+  canvas.setTextSize(1);
+  if (!known) return;
+  char text[24];
+  snprintf(text, sizeof(text), "%s%s", device.state.c_str(), device.unit.c_str());
+  // The value gets everything between "-" and "+" (they are about 24 px from each edge); "°C" is dropped to "°" if
+  // "28.5°C" does not fit a three-column button.
+  const int valueWidth = rect.w - 2 * 26;
+  if (canvas.textWidth(text) > valueWidth && device.unit == "°C") snprintf(text, sizeof(text), "%s°", device.state.c_str());
+  putFitted(canvas, text, rect.x + rect.w / 2, middle + 12, valueWidth, textdatum_t::middle_center, colors.text);
+}
+
+void drawDeviceButton(LGFX_Sprite &canvas, const Rect &rect, const AquariumDevice &device, int position, bool offline) {
+  if (device.stepper) {
+    drawStepperButton(canvas, rect, device, position, offline);
+    return;
+  }
+  const DeviceOption *option = nullptr;
+  for (const DeviceOption &candidate : device.options) {
+    if (candidate.value == device.state) option = &candidate;
+  }
+  bool unknown = offline;
+  ButtonColors colors = DIM_COLORS;
+  if (offline) {
+  } else if (option || (device.options.empty() && device.state == "on")) {
+    colors = BUTTON_PALETTE[position];  // a select has no "off": any known option is lit
+  } else if (device.options.empty() && device.state == "off") {
+    colors = OFF_COLORS;
+  } else {
+    unknown = true;  // "unavailable", or a value that is neither on/off nor an option
+  }
+  drawButtonFrame(canvas, rect, device, colors, unknown);
+  const int middle = rect.y + rect.h / 2;
+  if (option) {  // a select also shows its current option under the name
+    putFitted(canvas, device.name.c_str(), rect.x + rect.w / 2, middle - 10, rect.w - 2 * MARGIN, textdatum_t::middle_center, colors.text);
+    putFitted(canvas, option->name.c_str(), rect.x + rect.w / 2, middle + 12, rect.w - 2 * MARGIN, textdatum_t::middle_center, colors.text);
+  } else {
+    putFitted(canvas, device.name.c_str(), rect.x + rect.w / 2, middle, rect.w - 2 * MARGIN, textdatum_t::middle_center, colors.text);
+  }
+}
+
+// A select or stepper as a row: name on the left; a select's options as segments (the current one lit, touching one
+// picks it); a stepper's "-", value and "+". Unknown: dimmed, with "?" after the name.
+void drawDeviceRow(LGFX_Sprite &canvas, const Rect &rect, const AquariumDevice &device, int position, bool offline) {
+  char *end;
+  const double value = strtod(device.state.c_str(), &end);
+  const DeviceOption *current = nullptr;
+  for (const DeviceOption &option : device.options) {
+    if (option.value == device.state) current = &option;
+  }
+  const bool known = !offline && (device.stepper ? end != device.state.c_str() && *end == '\0' : current != nullptr);
+  canvas.fillRoundRect(rect.x, rect.y, rect.w, rect.h, CORNER, known ? COLOR_TILE : COLOR_DIM);
+  if (device.pending) canvas.drawRoundRect(rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2, CORNER, COLOR_WHITE);
+  const uint16_t text = known ? COLOR_WHITE : COLOR_DIM_TEXT;
+  const int middle = rect.y + rect.h / 2;
+  putFitted(canvas, device.name.c_str(), rect.x + MARGIN, middle, ROW_LABEL_W - MARGIN - 4, textdatum_t::middle_left, text);
+  const ButtonColors lit = BUTTON_PALETTE[position % MAX_ANY_BUTTONS];
+  if (!device.stepper) {
+    // One button showing the current option; each touch moves to the next one.
+    const Rect button = rowControls(rect);
+    canvas.fillRoundRect(button.x, button.y, button.w, button.h, CORNER - 2, known ? lit.fill : COLOR_DIM);
+    putFitted(canvas, known ? current->name.c_str() : "?", button.x + button.w / 2, button.y + button.h / 2, button.w - 8,
+              textdatum_t::middle_center, known ? lit.text : text);
+    return;
+  }
+  const Rect minus = rowMinus(rect), plus = rowPlus(rect);
+  const uint16_t buttonFill = known ? COLOR_OFF : COLOR_DIM;
+  canvas.fillRoundRect(minus.x, minus.y, minus.w, minus.h, CORNER - 2, buttonFill);
+  canvas.fillRoundRect(plus.x, plus.y, plus.w, plus.h, CORNER - 2, buttonFill);
+  canvas.setTextSize(2);
+  putText(canvas, "-", minus.x + minus.w / 2, minus.y + minus.h / 2, textdatum_t::middle_center, text);
+  putText(canvas, "+", plus.x + plus.w / 2, plus.y + plus.h / 2, textdatum_t::middle_center, text);
+  canvas.setTextSize(1);
+  char shown[24];
+  if (known) snprintf(shown, sizeof(shown), "%s%s", device.state.c_str(), device.unit.c_str());
+  else snprintf(shown, sizeof(shown), "?");
+  const int left = minus.x + minus.w, right = plus.x;
+  putFitted(canvas, shown, (left + right) / 2, middle, right - left - 4, textdatum_t::middle_center, known && value > 0 ? lit.fill : text);
+}
+
+void drawNavButton(LGFX_Sprite &canvas, const Rect &rect, const char *label) {
+  canvas.fillRoundRect(rect.x, rect.y, rect.w, rect.h, CORNER, COLOR_BAR);
+  canvas.drawRoundRect(rect.x, rect.y, rect.w, rect.h, CORNER, COLOR_MUTED);
+  putFitted(canvas, label, rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w - 2 * MARGIN, textdatum_t::middle_center, COLOR_WHITE);
+}
+
+void drawButtons(LGFX_Sprite &canvas, const AquariumLayout &layout, const AquariumView &view) {
+  for (int i = 0; i < layout.buttonCount; i++) {
+    const Cell &cell = layout.buttons[i];
+    if (cell.deviceIndex == NAV_CELL) drawNavButton(canvas, cell.rect, "Xem thêm >");
+    else if (cell.row) drawDeviceRow(canvas, cell.rect, view.devices[cell.deviceIndex], i, view.offline);
+    else drawDeviceButton(canvas, cell.rect, view.devices[cell.deviceIndex], i, view.offline);
+  }
 }
 
 void drawSystemLines(LGFX_Sprite &canvas, const Rect &body, const std::vector<String> &lines) {
@@ -368,13 +562,14 @@ void drawDialogButton(LGFX_Sprite &canvas, const Rect &rect, const char *label, 
   putText(canvas, label, rect.x + rect.w / 2, rect.y + (rect.h - TEXT_H) / 2, textdatum_t::top_center, COLOR_WHITE);
 }
 
-void drawConfirmDialog(LGFX_Sprite &canvas, const String &name) {
+void drawConfirmDialog(LGFX_Sprite &canvas, const String &name, bool turnOn) {
   canvas.fillRoundRect(DIALOG.x, DIALOG.y, DIALOG.w, DIALOG.h, CORNER, COLOR_DIALOG);
   canvas.drawRoundRect(DIALOG.x, DIALOG.y, DIALOG.w, DIALOG.h, CORNER, COLOR_MUTED);
   // The question mark must survive, so only the name is cut.
   char fitted[FIT_BYTES], question[FIT_BYTES + 16];
+  const char *verb = turnOn ? "Bật" : "Tắt";
   fitText(canvas, name.c_str(), DIALOG.w - 2 * MARGIN - canvas.textWidth("Tắt ?"), fitted, sizeof(fitted));
-  snprintf(question, sizeof(question), "Tắt %s?", fitted);
+  snprintf(question, sizeof(question), "%s %s?", verb, fitted);
   putText(canvas, question, DIALOG.x + DIALOG.w / 2, DIALOG_TEXT_Y, textdatum_t::top_center, COLOR_WHITE);
   drawDialogButton(canvas, CONFIRM_BUTTON, "Xác nhận", COLOR_CONFIRM);
   drawDialogButton(canvas, CANCEL_BUTTON, "Hủy", COLOR_CANCEL);
@@ -408,30 +603,48 @@ void drawAquariumScreen(LGFX_Sprite &canvas, const AquariumView &view) {
   const AquariumLayout layout = aquariumLayout(view);
   canvas.fillScreen(COLOR_AQUARIUM_BG);
   drawTitleBar(canvas, layout.title, view);
-  if (view.showSystem) {
+  if (view.page == AquariumPage::System) {
     drawSystemLines(canvas, layout.body, view.systemLines);
   } else if (!view.known) {
     putText(canvas, "Đang tải", layout.body.x + layout.body.w / 2, layout.body.y + layout.body.h / 2, textdatum_t::middle_center, COLOR_MUTED);
+  } else if (view.page == AquariumPage::Control) {
+    drawButtons(canvas, layout, view);
   } else {
     drawInfoPanel(canvas, layout.info, view);
-    for (int i = 0; i < layout.buttonCount; i++) drawDeviceButton(canvas, layout.buttons[i].rect, view.devices[layout.buttons[i].deviceIndex], i, view.offline);
+    drawButtons(canvas, layout, view);
   }
   if (view.notice.length()) putFitted(canvas, view.notice.c_str(), MARGIN, NOTICE_Y, SCREEN_W - 2 * MARGIN, textdatum_t::top_left, COLOR_RED);
-  if (view.confirmName.length()) drawConfirmDialog(canvas, view.confirmName);
+  if (view.confirmName.length()) drawConfirmDialog(canvas, view.confirmName, view.confirmTurnOn);
 }
 
 AquariumHit aquariumHitTest(const AquariumView &view, int x, int y) {
   if (view.confirmName.length()) {
-    if (CONFIRM_BUTTON.contains(x, y)) return {AquariumHitKind::Confirm, -1};
-    if (CANCEL_BUTTON.contains(x, y)) return {AquariumHitKind::Cancel, -1};
-    return {AquariumHitKind::None, -1};
+    if (CONFIRM_BUTTON.contains(x, y)) return {AquariumHitKind::Confirm, -1, 0, 0};
+    if (CANCEL_BUTTON.contains(x, y)) return {AquariumHitKind::Cancel, -1, 0, 0};
+    return {AquariumHitKind::None, -1, 0, 0};
   }
   const AquariumLayout layout = aquariumLayout(view);
-  if (layout.title.contains(x, y)) return {AquariumHitKind::Title, -1};
+  if (HOME_BUTTON.contains(x, y)) return {AquariumHitKind::Home, -1, 0, 0};
+  if (layout.title.contains(x, y)) return {AquariumHitKind::Title, -1, 0, 0};
   for (int i = 0; i < layout.buttonCount; i++) {
-    if (layout.buttons[i].rect.contains(x, y)) return {AquariumHitKind::Device, layout.buttons[i].deviceIndex};
+    const Rect &rect = layout.buttons[i].rect;
+    if (!rect.contains(x, y)) continue;
+    const int index = layout.buttons[i].deviceIndex;
+    if (index == NAV_CELL) return {AquariumHitKind::More, -1, 0, 0};
+    const AquariumDevice &device = view.devices[index];
+    if (layout.buttons[i].row) {
+      if (device.stepper) {
+        const int step = rowMinus(rect).contains(x, y) ? -1 : rowPlus(rect).contains(x, y) ? 1 : 0;
+        return {AquariumHitKind::Device, index, step, 0};
+      }
+      if (rowControls(rect).contains(x, y)) return {AquariumHitKind::Device, index, 0, 0};  // next option
+      return {AquariumHitKind::None, -1, 0, 0};  // the name: nothing
+    }
+    int step = 0;
+    if (device.stepper) step = x < rect.x + rect.w / 3 ? -1 : x >= rect.x + rect.w - rect.w / 3 ? 1 : 0;
+    return {AquariumHitKind::Device, index, step, 0};
   }
-  return {AquariumHitKind::None, -1};
+  return {AquariumHitKind::None, -1, 0, 0};
 }
 
 void drawAlarmOverlay(LGFX_Sprite &canvas, const AlarmOverlay &view) {

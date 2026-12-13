@@ -1,10 +1,14 @@
 """Tools the voice model may call: Home Assistant (allowlisted) and web search."""
 import asyncio
 import json
+import logging
+import math
 import re
 from datetime import datetime, timedelta, timezone
 
 import httpx
+
+log = logging.getLogger("gateway")
 
 DATA_TIMEOUT = 5
 MAX_TIMERS = 5
@@ -16,6 +20,12 @@ GOLD_URL = "https://www.vang.today/api/prices"
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 VIETNAM = timezone(timedelta(hours=7))
+# entity_id -> the task that turns a device with max_on_s off again. Module level, because each connection has its own
+# Tools and a pump must still stop after the screen or the voice session that started it has gone.
+AUTO_OFF_TASKS = {}
+# entity_id -> friendly_name from Home Assistant, as last read. Shared by every connection, so a voice session can name
+# devices the screen has already read.
+FRIENDLY_NAMES = {}
 FACES = ["happy", "sad", "surprised", "love", "excited", "confused", "sleepy", "wink", "playful", "pout", "thinking", "calm",
          "curious", "caring", "crying", "angry", "shy", "proud", "bored", "scared", "dizzy", "laughing"]
 WEEKDAYS = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
@@ -258,6 +268,12 @@ DEFINITIONS = [
     },
     {
         "type": "function",
+        "name": "show_control_screen",
+        "description": "Mở trang Xem thêm (điều khiển lọc, sưởi, đèn bàn, quạt, bơm) trên thiết bị và kết thúc phiên trò chuyện.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "type": "function",
         "name": "control_pc",
         "description": "Khoá máy tính, hoặc mở một ứng dụng nằm trong danh sách cho phép.",
         "parameters": {
@@ -338,8 +354,9 @@ class Tools:
 
     def definitions(self):
         """Tool schemas limited to the allowlist, so the model cannot invent an entity id."""
-        writable = [e for e, d in self.devices.items() if not d.get("readonly")]
-        allowed = {"control_device": writable, "get_device_state": list(self.devices)}
+        spoken = self.voice_devices()
+        writable = [e for e, d in spoken.items() if not d.get("readonly")]
+        allowed = {"control_device": writable, "get_device_state": list(spoken)}
         available = {
             "ask_big_model": bool(self.env.get("GEMINI_API_KEY")),
             "control_music": bool(self.env.get("MUSIC_AGENT_URL")),
@@ -352,6 +369,7 @@ class Tools:
             "manage_alarm": self.device_link is not None,
             "end_session": self.end_requested is not None,
             "show_aquarium_screen": self.end_requested is not None,
+            "show_control_screen": self.end_requested is not None,
             "set_face": self.end_requested is not None,
         }
         tools = [t for t in json.loads(json.dumps(DEFINITIONS)) if available.get(t["name"], True)]
@@ -362,14 +380,31 @@ class Tools:
                 tool["parameters"]["properties"]["name"]["enum"] = list(self.scenes)
         return tools
 
+    def voice_devices(self):
+        """voice: false keeps a device on the screens only, e.g. a pump that must not start from a misheard word."""
+        return {entity: device for entity, device in self.devices.items() if device.get("voice", True)}
+
+    def device_name(self, entity_id):
+        """name in config overrides Home Assistant's friendly_name; fallback_name stands in while HA has none."""
+        device = self.devices.get(entity_id) or {}
+        return device.get("name") or FRIENDLY_NAMES.get(entity_id) or device.get("fallback_name") or entity_id
+
+    async def load_names(self):
+        """Reads the friendly names not known yet, before a prompt lists the devices. A failure keeps the fallback."""
+        missing = [entity for entity, device in self.devices.items()
+                   if not device.get("name") and entity not in FRIENDLY_NAMES]
+        await asyncio.gather(*(self.get_device_state(entity) for entity in missing), return_exceptions=True)
+
     def device_prompt(self):
-        lines = [f"- {d['name']}: {entity}" for entity, d in self.devices.items()]
+        lines = [f"- {self.device_name(entity)}: {entity}" for entity in self.voice_devices()]
         return "Thiết bị được phép dùng:\n" + "\n".join(lines) if lines else "Chưa có thiết bị nào được cấp quyền."
 
     async def call(self, name, raw_args):
         try:
             args = json.loads(raw_args or "{}")
-            if name == "control_device":
+            if name in ("control_device", "get_device_state") and args.get("entity_id") not in self.voice_devices():
+                result = {"error": "Thiết bị không được phép."}
+            elif name == "control_device":
                 result = await self.control_device(args["entity_id"], args["action"])
             elif name == "get_device_state":
                 result = await self.get_device_state(args["entity_id"])
@@ -413,6 +448,10 @@ class Tools:
                 self.end_requested = True
                 self.requested_mode = "aquarium"
                 result = {"ok": True}
+            elif name == "show_control_screen":
+                self.end_requested = True
+                self.requested_mode = "control"
+                result = {"ok": True}
             elif name == "control_pc":
                 result = await self.music.control_pc(args["action"], args.get("app"))
             elif name == "control_music":
@@ -440,26 +479,143 @@ class Tools:
 
     async def control_device(self, entity_id, action):
         device = self.devices.get(entity_id)
-        if device is None or device.get("readonly") or action not in ("on", "off"):
+        if device is None or device.get("readonly") or not self.action_allowed(entity_id, device, action):
             return {"error": "Thiết bị hoặc thao tác không được phép."}
         if device.get("critical") and action == "off" and not self.confirmed((entity_id, action)):
-            return {"needs_confirmation": f"Hãy hỏi người dùng xác nhận tắt {device['name']} và chờ trả lời."}
+            return {"needs_confirmation": f"Hãy hỏi người dùng xác nhận tắt {self.device_name(entity_id)} và chờ trả lời."}
+        if device.get("confirm_on") and action == "on" and not self.confirmed((entity_id, action)):
+            return {"needs_confirmation": f"Hãy hỏi người dùng xác nhận bật {self.device_name(entity_id)} và chờ trả lời."}
+        await self.switch_device(entity_id, device, action)
+        self.schedule_auto_off(entity_id, device, action)
+        return {"ok": True, "device": self.device_name(entity_id), "action": action}
+
+    @staticmethod
+    def action_allowed(entity_id, device, action):
+        """A select (the AquaNode fan mode) takes one of its options; a stepped number (fan speed, setpoint) a value
+        in its range on its step; everything else on or off."""
+        if not isinstance(action, str):
+            return False
+        if "turns_off" in device:  # "Tắt bơm": an action that only ever turns things off
+            return action == "off"
+        if entity_id.split(".")[0] == "select":
+            return action in (device.get("options") or {})
+        if "step" in device and action not in ("on", "off"):
+            value = step_value(action)
+            low, high, step = device.get("min", 0), device.get("max", 100), device["step"]
+            return value is not None and low <= value <= high and abs((value - low) / step - round((value - low) / step)) < 1e-6
+        return action in ("on", "off") and ("step" not in device or "on_value" in device or entity_id.startswith("switch."))
+
+    async def switch_device(self, entity_id, device, action):
+        if "turns_off" in device:
+            # Every member is turned off even if one fails; the first failure is raised afterwards.
+            failures = []
+            for member in device["turns_off"]:
+                task = AUTO_OFF_TASKS.pop(member, None)
+                if task:
+                    task.cancel()
+                try:
+                    await self.switch_device(member, self.devices.get(member, {}), "off")
+                except Exception as e:  # noqa: BLE001 - reported after the others were tried
+                    failures.append(e)
+            if failures:
+                raise failures[0]
+            return
         domain = entity_id.split(".")[0]
-        resp = await self.http.post(
-            f"{self.env['HA_URL']}/api/services/{domain}/turn_{action}",
-            headers=self.ha_headers(), json={"entity_id": entity_id})
+        if domain == "select":
+            resp = await self.http.post(f"{self.env['HA_URL']}/api/services/select/select_option",
+                                        headers=self.ha_headers(), json={"entity_id": entity_id, "option": action})
+        elif domain == "number":
+            # A number (an AquaNode pump duty) is "on" at on_value and "off" at 0.
+            if action in ("on", "off"):
+                if "on_value" not in device:
+                    raise ValueError(f"{entity_id} needs on_value in config")
+                value = await self.on_value(device) if action == "on" else 0
+            else:
+                value = step_value(action)  # action_allowed has already checked it is in range
+                value = int(value) if value == int(value) else value
+            resp = await self.http.post(f"{self.env['HA_URL']}/api/services/number/set_value",
+                                        headers=self.ha_headers(), json={"entity_id": entity_id, "value": value})
+        else:
+            resp = await self.http.post(f"{self.env['HA_URL']}/api/services/{domain}/turn_{action}",
+                                        headers=self.ha_headers(), json={"entity_id": entity_id})
         resp.raise_for_status()
-        return {"ok": True, "device": device["name"], "action": action}
+
+    async def on_value(self, device):
+        """on_value_from names an entity holding the duty set elsewhere (the AquaNode web page); on_value is the
+        fallback while it cannot be read."""
+        source = device.get("on_value_from")
+        if source:
+            try:
+                resp = await self.http.get(f"{self.env['HA_URL']}/api/states/{source}", headers=self.ha_headers())
+                resp.raise_for_status()
+                value = float(resp.json()["state"])
+                if 0 < value <= 100:
+                    return int(value) if value == int(value) else value
+            except Exception as e:  # noqa: BLE001 - the fallback is still a working pump
+                log.warning("on_value_from %s failed: %s", source, type(e).__name__)
+        return device["on_value"]
+
+    def schedule_auto_off(self, entity_id, device, action):
+        """A device with max_on_s (a pump: the drain pump has no level cut-off) is turned off again after that time."""
+        old = AUTO_OFF_TASKS.pop(entity_id, None)
+        if old:
+            old.cancel()
+        seconds = device.get("max_on_s")
+        if action != "on" or not seconds:
+            return
+
+        async def turn_off_later():
+            await asyncio.sleep(seconds)
+            AUTO_OFF_TASKS.pop(entity_id, None)
+            for attempt in range(3):
+                try:
+                    await self.switch_device(entity_id, device, "off")
+                    log.info("auto off: %s after %s s", entity_id, seconds)
+                    return
+                except Exception as e:  # noqa: BLE001 - retried, then logged loudly
+                    log.warning("auto off %s failed (%d): %s", entity_id, attempt + 1, type(e).__name__)
+                    await asyncio.sleep(5)
+            log.error("auto off %s gave up: the device may still be on", entity_id)
+
+        AUTO_OFF_TASKS[entity_id] = asyncio.create_task(turn_off_later())
 
     async def get_device_state(self, entity_id):
         device = self.devices.get(entity_id)
         if device is None:
             return {"error": "Thiết bị không được phép."}
+        if "turns_off" in device:
+            return {"device": self.device_name(entity_id), "state": await self.group_state(device["turns_off"]), "unit": None}
         resp = await self.http.get(f"{self.env['HA_URL']}/api/states/{entity_id}", headers=self.ha_headers())
         resp.raise_for_status()
         data = resp.json()
-        return {"device": device["name"], "state": data["state"],
+        friendly = (data.get("attributes") or {}).get("friendly_name")
+        if friendly:
+            FRIENDLY_NAMES[entity_id] = friendly
+        return {"device": self.device_name(entity_id), "state": data["state"],
                 "unit": data.get("attributes", {}).get("unit_of_measurement")}
+
+    async def group_state(self, members):
+        """"on" while any member runs (a number above 0 or a switch on), "off" when all are off, "unavailable" when none
+        can be read."""
+        states = []
+        for member in members:
+            try:
+                resp = await self.http.get(f"{self.env['HA_URL']}/api/states/{member}", headers=self.ha_headers())
+                resp.raise_for_status()
+                states.append(resp.json()["state"])
+            except Exception:  # noqa: BLE001 - one unreadable pump must not hide the others
+                continue
+        known = [s for s in states if s not in ("unavailable", "unknown")]
+        if not known:
+            return "unavailable"
+
+        def running(state):
+            try:
+                return float(state) > 0
+            except ValueError:
+                return state == "on"
+
+        return "on" if any(running(s) for s in known) else "off"
 
     async def get_json(self, url, params=None):
         """Read-only fetch: short timeout and one retry, since it is safe to repeat."""
@@ -779,6 +935,15 @@ class Tools:
         texts = [part["text"] for item in resp.json()["output"] if item["type"] == "message"
                  for part in item["content"] if part["type"] == "output_text"]
         return {"result": clean_for_speech(" ".join(texts))}
+
+
+def step_value(text):
+    """A stepper value as the screen sends it ("70", "26.5"); None for anything else."""
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
 
 
 def fit_utf8(text, limit):

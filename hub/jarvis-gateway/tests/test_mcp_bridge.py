@@ -174,11 +174,33 @@ def test_critical_device_can_be_turned_on():
     assert requests == ["/api/services/switch/turn_on"]
 
 
-def test_real_config_names_the_sockets_and_keeps_the_filter_critical():
+def test_real_config_names_the_sockets_and_keeps_the_pumps_safe():
     config = yaml.safe_load((ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
-    assert config["devices"]["switch.aquarium_socket_outlet_3"]["name"] == "đèn màn hình"  # the Pi moved off this socket
-    assert config["devices"]["switch.aquarium_socket_outlet_4"]["name"] == "quạt hồ cá"
-    assert config["devices"]["switch.living_room_aquarium_socket_usb_switch"]["critical"] is True
+    devices = config["devices"]
+    assert devices["switch.aquarium_socket_outlet_1"]["critical"] is True  # filter
+    assert devices["switch.aquarium_socket_outlet_3"]["critical"] is True  # heater
+    power = devices["switch.work_desk_aquarium_socket_outlet_5"]  # powers the IoT devices: never switchable
+    assert power["readonly"] is True and not power.get("control") and power.get("panel") is False
+    assert not devices["switch.aquarium_socket_outlet_4"].get("readonly")  # CO2 bubbler: a button
+    assert "switch.living_room_aquarium_socket_usb_switch" not in devices  # removed from Home Assistant
+    for pump in ("number.aquanode_pump_in", "number.aquanode_pump_out"):
+        assert devices[pump]["voice"] is False and devices[pump]["confirm_on"] is True
+        assert 0 < devices[pump]["max_on_s"] <= 600 and devices[pump]["on_value"] > 0
+    assert sum(1 for d in devices.values() if d.get("control")) <= 8  # the screen has eight buttons
+    main_page = [e for e, d in devices.items() if d.get("panel", True) and not d.get("readonly")]
+    assert len(main_page) <= 3  # the fourth cell is "Xem thêm"
+    assert devices["jarvis.pumps_off"]["turns_off"] == ["number.aquanode_pump_in", "number.aquanode_pump_out"]
+    fan_mode = devices["select.aquanode_fan_mode"]
+    assert fan_mode["options"] == {"Tự động": "Tự động", "Cố định": "Cố định"}  # HA labels; "Tự động" = setpoint
+    from tools import Tools
+    assert Tools.action_allowed("select.aquanode_fan_mode", fan_mode, "Tự động")
+    assert not Tools.action_allowed("select.aquanode_fan_mode", fan_mode, "auto")
+    assert devices["number.aquanode_fan_setpoint"]["control"] is True
+    never_off = {"switch.aquarium_socket_outlet_1", "switch.aquarium_socket_outlet_3",
+                 "switch.work_desk_aquarium_socket_outlet_5"}
+    steps = [step for scene in (config.get("scenes") or {}).values() for step in scene]
+    assert not [step for step in steps if step.get("device") in never_off]
+    assert (config.get("presence_light") or {}).get("entity") not in never_off
 
 
 def test_over_websocket_and_survives_bad_json():

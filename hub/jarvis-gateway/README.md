@@ -38,10 +38,19 @@ data/              ON THE PI: memory.json, notes.json, ms_todo.json, learned_pro
 - **Persona:** `instructions` (the Vietnamese system prompt), `tone`, `profile`.
 - **Integrations:** `todo_entity`, `calendars`, `brief_location`, `presence_light`, `water_level_sensor`, `scenes`.
 - **`devices`:** the allowlist of Home Assistant entities the model may touch. Each entry takes:
-  - `name`: the spoken name;
+  - names come from Home Assistant's `friendly_name` (rename the device in HA); `name` overrides it, `fallback_name` is used only while HA gives none;
   - `critical: true`: turning it off needs a spoken confirmation;
   - `readonly`;
-  - `panel: false`;
+  - `panel: false`: not on the aquarium page;
+  - devices without `panel: false` are buttons on the aquarium page (at most 3); `control: true` puts one on "Xem thêm" (at most 8, in config order);
+  - `turns_off: [entity, …]`: a pseudo-device (e.g. `jarvis.pumps_off`) that only turns those off, "on" while any runs;
+  - `step` (with `min`, `max`): a `number.*` shown as a -/+ stepper (AquaNode fan duty);
+  - `voice: false`: screen only, the model never sees it;
+  - `confirm_on: true`: turning it on needs a confirmation (spoken, or the dialog on the screen);
+  - `max_on_s`: the gateway turns it off again after this many seconds (lost if the gateway restarts);
+  - `on_value`: for a `number.*` entity (AquaNode pump duty), the value "on" sets; "off" sets 0;
+  - `options` (`value: name`): for a `select.*` entity (AquaNode fan mode), the button steps through them; keep it `voice: false`;
+  - never list the socket that powers the AquaNode (or the Pi) as switchable: `readonly: true` at most;
   - `role`: `water`, `room_temperature` or `room_humidity`.
 
 Env (`.env` on the Pi; names only):

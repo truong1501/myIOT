@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import statistics
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -92,24 +93,64 @@ def median_on_day(rows, day):
             changed = datetime.fromisoformat(row["last_changed"].replace("Z", "+00:00")).astimezone(VIETNAM)
             if changed.date() == day:
                 values.append(float(row["state"]))
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError, AttributeError):  # a null state or timestamp is skipped too
             continue
     return statistics.median(values) if values else None
 
 
+def on_off(device, state):
+    """A number with on_value (a pump duty) reads as on above 0, so the screen can show it as a toggle."""
+    if "on_value" not in device or state in (None, "unavailable", "unknown"):
+        return state
+    try:
+        return "on" if float(state) > 0 else "off"
+    except ValueError:
+        return state
+
+
+def shown_state(device, state):
+    """A stepped number is sent as the screen writes it ("60" not "60.0", "26.5"), so a press and the answer match."""
+    if "step" in device and "on_value" not in device:
+        try:
+            value = round(float(state), 1)
+        except (TypeError, ValueError):
+            return state
+        return str(int(value)) if value == int(value) else f"{value:.1f}"
+    return on_off(device, state)
+
+
 async def panel_state(tools, level=None):
-    # A device with panel: false is voice only, for what does not belong on the aquarium screen.
-    shown = {entity: device for entity, device in tools.devices.items() if device.get("panel", True)}
+    # panel: false keeps a device off the aquarium page, control: true puts it on the control page;
+    # a device on neither is voice only.
+    shown = {entity: device for entity, device in tools.devices.items()
+             if device.get("panel", True) or device.get("control")}
     states = await asyncio.gather(*(tools.get_device_state(e) for e in shown), return_exceptions=True)
     devices = []
     for (entity_id, device), state in zip(shown.items(), states):
         failed = isinstance(state, BaseException)
-        devices.append({"entity_id": entity_id, "name": device["name"],
-                        "state": "unavailable" if failed else state.get("state", "unavailable"),
-                        "unit": None if failed else state.get("unit"),
-                        "readonly": bool(device.get("readonly")), "critical": bool(device.get("critical")),
-                        "role": device.get("role")})
-    return {"type": "panel", "devices": devices, "system": system_values(),
+        item = {"entity_id": entity_id, "name": tools.device_name(entity_id),  # after the read: HA's name is known
+                "state": "unavailable" if failed else shown_state(device, state.get("state", "unavailable")),
+                "unit": None if failed else state.get("unit"),
+                "readonly": bool(device.get("readonly")), "critical": bool(device.get("critical")),
+                "role": device.get("role")}
+        # Only sent when set, so an older device firmware sees the same list as before.
+        if not device.get("panel", True):
+            item["panel"] = False
+        if device.get("control"):
+            item["control"] = True
+        if device.get("confirm_on"):
+            item["confirm_on"] = True
+        if "turns_off" in device:
+            item["momentary"] = True
+        if "step" in device:
+            # A number the screen steps up and down: the fan duty.
+            item["stepper"] = {"min": device.get("min", 0), "max": device.get("max", 100), "step": device["step"]}
+        if device.get("options"):
+            # A select: the screen steps through these, in order, and shows the name of the current one.
+            item["options"] = [{"value": value, "name": name} for value, name in device["options"].items()]
+        devices.append(item)
+    # epoch: the Pi's clock (kept by NTP), which the device uses while its own NTP has not synced.
+    return {"type": "panel", "devices": devices, "system": system_values(), "epoch": int(time.time()),
             "level_delta_cm": await level.delta(tools) if level else None}
 
 

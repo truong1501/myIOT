@@ -1,6 +1,7 @@
 // Jarvis device. Four modes: Sleep (screen off), Working (clock and today's tasks), Assistant (robot face and a
-// voice session with the gateway) and Aquarium (readings and buttons). See setMode, pollModes and pollButton.
-// Serial commands: "c" calibrates the touch panel; for testing, "s", "say <text>", "mode <name>", "face <name>", "away".
+// voice session with the gateway) and Aquarium (readings and buttons, a control page, a system page). See setMode,
+// pollModes and pollButton.
+// Serial commands: "stat" prints loop, clock and DHT22 health; "c" calibrates the touch panel; for testing, "s", "say <text>", "mode <name>" (also "mode control"), "face <name>", "away".
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <DHT.h>
@@ -11,6 +12,8 @@
 #include <WebSocketsClient.h>
 #include <WiFi.h>
 #include <driver/i2s.h>
+#include <esp_sntp.h>
+#include <sys/time.h>
 #include <freertos/semphr.h>
 #include <stdarg.h>
 #include <time.h>
@@ -70,6 +73,15 @@ const size_t MIC_RING_BYTES = 96000;                // 2 s: words said while the
 const int CUE_HZ = 880, CUE_MS = 120, CUE_AMPLITUDE = 6000;
 
 const uint32_t DHT_INTERVAL_MS = 5000;  // the DHT22 cannot be read more often than every 2 s
+const uint32_t DHT_WARMUP_MS = 2500;    // after power-up the DHT22 answers nothing for 1-2 s
+const uint32_t DHT_KEEP_MS = 90000;     // a good reading stays on screen through this many seconds of failures
+const uint8_t DHT_REINIT_AFTER = 3;     // failed reads in a row before the data pin is set up again
+// Clock: SNTP is (re)started once Wi-Fi has an address, and again every NTP_RETRY_MS until it has synced.
+// The gateway's "panel" answer carries the Pi's time ("epoch"), which sets the clock if NTP has not.
+const char *const TIME_ZONE = "ICT-7";
+const char *const NTP_SERVERS[] = {"time.google.com", "vn.pool.ntp.org", "pool.ntp.org"};
+const uint32_t NTP_RETRY_MS = 60000;
+const time_t CLOCK_VALID_AFTER = 1704067200;  // 2024-01-01: anything earlier is the unset clock
 const uint32_t BUTTON_DEBOUNCE_MS = 30;
 const uint32_t TOGGLE_GUARD_MS = 500;  // one press or tap, one toggle
 
@@ -222,6 +234,10 @@ volatile bool endRequested = false;
 bool abortLink = false;  // the next closeSession() aborts instead of closing cleanly
 volatile bool mqttConnected = false;
 volatile float roomTemperature = NAN, roomHumidity = NAN;
+volatile uint32_t dhtGood = 0, dhtFailed = 0;   // for the serial "stat" command
+volatile bool ntpRestartWanted = false;          // set by the Wi-Fi event, acted on in loop()
+volatile bool ntpSynced = false;
+const char *volatile clockSource = "chua co";    // "NTP" or "gateway" once the clock is set
 volatile bool screenDirty = true;
 volatile int speakerPeak = 0;  // makes the eyes bounce with the voice
 volatile uint32_t loopCount = 0, loopMaxMs = 0;  // for the serial command "stat"
@@ -233,6 +249,7 @@ SemaphoreHandle_t textLock;  // guards the strings and panel data below
 String userText, jarvisText, noticeText, pendingSay;
 String pendingSetEntity, pendingSetAction, lastSetEntity, lastSetAction, confirmEntity;
 AquariumView aquarium = {};
+volatile AquariumPage aquariumPageOnOpen = AquariumPage::Main;  // the gateway's "mode": "control" opens the control page
 std::vector<String> piLines;
 std::vector<TaskLine> tasks;
 bool tasksKnown = false;
@@ -440,7 +457,11 @@ void handleGatewayMessage(const uint8_t *payload, size_t length) {
     activeTimers = doc["timers"] | 0;
     screenDirty = true;
   } else if (!strcmp(type, "mode")) {
-    if (!strcmp(doc["mode"] | "", "aquarium")) nextModeAfterSession = AQUARIUM;
+    const char *requested = doc["mode"] | "";
+    if (!strcmp(requested, "aquarium") || !strcmp(requested, "control")) {
+      nextModeAfterSession = AQUARIUM;
+      aquariumPageOnOpen = !strcmp(requested, "control") ? AquariumPage::Control : AquariumPage::Main;
+    }
   } else if (!strcmp(type, "end_session")) {
     say("Phien: Jarvis ket thuc\n");
     endRequested = true;
@@ -577,7 +598,10 @@ void sendPanelRequest(const char *type) {
   panelSocket.sendTXT(message);
 }
 
+void setClockFromGateway(JsonDocument &doc);  // in the Clock section below
+
 void handlePanelData(JsonDocument &doc) {
+  setClockFromGateway(doc);
   std::vector<AquariumDevice> devices;
   for (JsonObject item : doc["devices"].as<JsonArray>()) {
     AquariumDevice device;
@@ -587,6 +611,18 @@ void handlePanelData(JsonDocument &doc) {
     device.unit = item["unit"] | "";
     device.readonly = item["readonly"] | false;
     device.critical = item["critical"] | false;
+    device.confirmOn = item["confirm_on"] | false;
+    device.panel = item["panel"] | true;  // an older gateway does not send it: everything was on the aquarium page
+    device.control = item["control"] | false;
+    JsonObject stepper = item["stepper"];
+    device.stepper = !stepper.isNull();
+    device.momentary = item["momentary"] | false;
+    device.stepMin = stepper["min"] | 0.0f;
+    device.stepMax = stepper["max"] | 100.0f;
+    device.step = stepper["step"] | 10.0f;
+    for (JsonObject option : item["options"].as<JsonArray>()) {
+      device.options.push_back({String((const char *)(option["value"] | "")), String((const char *)(option["name"] | ""))});
+    }
     device.role = item["role"] | "";
     device.pending = false;
     device.pendingUntil = 0;
@@ -647,6 +683,7 @@ void handleSetResult(JsonDocument &doc) {
   for (AquariumDevice &device : aquarium.devices) {
     if (doc.containsKey("needs_confirmation") && device.entityId == entity) {
       aquarium.confirmName = device.name;  // not expected: the dialog always comes first
+      aquarium.confirmTurnOn = lastSetAction == "on";
       confirmEntity = entity;
     }
     if (!doc.containsKey("ok") && device.entityId == entity) device.pending = false;
@@ -864,16 +901,90 @@ void mqttTask(void *) {
   }
 }
 
+// A single failed read no longer blanks the screen: the last good reading stays for DHT_KEEP_MS. After a few
+// failures in a row the data pin is set up again, since a sensor that missed its start signal at power-up can stay
+// silent otherwise.
 void pollDht() {
-  static uint32_t lastRead = 0;
+  static uint32_t lastRead = 0, lastGoodMs = 0;
+  static uint8_t failedInRow = 0;
+  if (millis() < DHT_WARMUP_MS) return;
   if (lastRead && millis() - lastRead < DHT_INTERVAL_MS) return;
   lastRead = millis();
-  const float temperature = dht.readTemperature();
-  const float humidity = dht.readHumidity();
-  if (isnan(temperature) || isnan(humidity)) say("DHT22: KHONG doc duoc\n");
+  const float temperature = dht.readTemperature(false, true);  // force: our own interval already paces it
+  const float humidity = dht.readHumidity();                    // from the same read
+  if (isnan(temperature) || isnan(humidity)) {
+    dhtFailed++;
+    failedInRow = failedInRow < 255 ? failedInRow + 1 : 255;
+    if (failedInRow == 1 || failedInRow % 12 == 0) say("DHT22: KHONG doc duoc (%u lan lien tiep, GPIO%d muc %d)\n", failedInRow, DHT_DATA, digitalRead(DHT_DATA));
+    if (failedInRow % DHT_REINIT_AFTER == 0) {
+      pinMode(DHT_DATA, INPUT_PULLUP);
+      dht.begin();
+      say("DHT22: khoi dong lai chan du lieu\n");
+    }
+    if (!isnan(roomTemperature) && millis() - lastGoodMs > DHT_KEEP_MS) {
+      roomTemperature = NAN;
+      roomHumidity = NAN;
+      screenDirty = true;
+    }
+    return;
+  }
+  if (failedInRow) say("DHT22: doc lai duoc sau %u lan loi\n", failedInRow);
+  failedInRow = 0;
+  dhtGood++;
+  lastGoodMs = millis();
   if (temperature != roomTemperature || humidity != roomHumidity) screenDirty = true;
   roomTemperature = temperature;
   roomHumidity = humidity;
+}
+
+// ---------- Clock ----------
+
+bool clockValid() { return time(nullptr) > CLOCK_VALID_AFTER; }
+
+void onNtpSync(struct timeval *) {
+  ntpSynced = true;
+  clockSource = "NTP";
+  screenDirty = true;
+}
+
+void startNtp() {
+  configTzTime(TIME_ZONE, NTP_SERVERS[0], NTP_SERVERS[1], NTP_SERVERS[2]);
+}
+
+// SNTP started before Wi-Fi has an address can fail its first lookups and then wait a long time; so it starts
+// at each new address, and again every minute until the first sync.
+void pollClock() {
+  static uint32_t lastStart = 0;
+  static bool started = false;
+  if (WiFi.status() != WL_CONNECTED) return;
+  const bool retry = !ntpSynced && started && millis() - lastStart > NTP_RETRY_MS;
+  if (ntpRestartWanted || retry) {
+    if (retry) say("Gio: NTP chua dong bo, thu lai (%s)\n", clockValid() ? "dang dung gio tu gateway" : "chua co gio");
+    ntpRestartWanted = false;
+    started = true;
+    lastStart = millis();
+    startNtp();
+  }
+  static bool announced = false;
+  if (ntpSynced && !announced) {
+    announced = true;
+    say("Gio: da dong bo NTP\n");
+  }
+}
+
+// The Pi keeps its own clock in sync, so its time is a fallback while NTP has not answered.
+void setClockFromGateway(JsonDocument &doc) {
+  const int64_t epoch = doc["epoch"] | (int64_t)0;
+  if (ntpSynced || epoch <= CLOCK_VALID_AFTER) return;
+  const time_t now = time(nullptr);
+  if (now > CLOCK_VALID_AFTER && llabs((long long)(now - epoch)) < 5) return;  // already close enough
+  struct timeval tv = {(time_t)epoch, 0};
+  settimeofday(&tv, nullptr);
+  setenv("TZ", TIME_ZONE, 1);
+  tzset();
+  clockSource = "gateway";
+  say("Gio: lay tu gateway (NTP chua dong bo)\n");
+  screenDirty = true;
 }
 
 // ---------- Modes ----------
@@ -899,7 +1010,7 @@ void setMode(Mode value) {
   }
   if (mode == AQUARIUM) {
     xSemaphoreTake(textLock, portMAX_DELAY);
-    aquarium.showSystem = false;
+    aquarium.page = AquariumPage::Main;
     aquarium.confirmName = "";
     aquarium.notice = "";
     xSemaphoreGive(textLock);
@@ -918,7 +1029,13 @@ void setMode(Mode value) {
     setPhase(CONNECTING);
     sessionWanted = true;
   }
-  if (value == AQUARIUM) lastAquariumTouchMs = millis();
+  if (value == AQUARIUM) {
+    lastAquariumTouchMs = millis();
+    xSemaphoreTake(textLock, portMAX_DELAY);
+    aquarium.page = aquariumPageOnOpen;
+    xSemaphoreGive(textLock);
+    aquariumPageOnOpen = AquariumPage::Main;  // the double click always opens the aquarium page
+  }
   screenDirty = true;
 }
 
@@ -1036,15 +1153,20 @@ void handleAquariumTouch(int x, int y) {
   xSemaphoreTake(textLock, portMAX_DELAY);
   const AquariumHit hit = aquariumHitTest(aquarium, x, y);
   aquarium.notice = "";
+  const bool goHome = hit.kind == AquariumHitKind::Home;
   if (hit.kind == AquariumHitKind::Title) {
-    aquarium.showSystem = !aquarium.showSystem;
+    aquarium.page = aquarium.page == AquariumPage::Main ? AquariumPage::System : AquariumPage::Main;
+  } else if (hit.kind == AquariumHitKind::More) {
+    aquarium.page = AquariumPage::Control;
+  } else if (hit.kind == AquariumHitKind::Back) {
+    aquarium.page = AquariumPage::Main;
   } else if (hit.kind == AquariumHitKind::Cancel) {
     aquarium.confirmName = "";  // nothing was sent, so the gateway has nothing to confirm later
   } else if (hit.kind == AquariumHitKind::Confirm) {
     aquarium.confirmName = "";
     confirmSending = true;
     for (AquariumDevice &device : aquarium.devices) {
-      if (device.entityId == confirmEntity) askForChange(device, "off");
+      if (device.entityId == confirmEntity) askForChange(device, aquarium.confirmTurnOn ? "on" : "off");
     }
   } else if (hit.kind == AquariumHitKind::Device && !panelConnected) {
     aquarium.notice = "Mất gateway, chưa điều khiển được";
@@ -1052,8 +1174,41 @@ void handleAquariumTouch(int x, int y) {
     AquariumDevice &device = aquarium.devices[hit.deviceIndex];
     if (device.pending) {
       // Still waiting for the gateway; a second press must not queue another change.
-    } else if (device.state == "on" && device.critical) {
+    } else if (device.momentary) {
+      askForChange(device, "off");  // "Tắt bơm": always off, also when it already looks off
+    } else if (device.stepper) {
+      // The middle of a stepper does nothing; an unknown value starts from the bottom of the range.
+      char *end;
+      const float now = strtof(device.state.c_str(), &end);
+      const bool known = end != device.state.c_str() && *end == '\0' && device.step > 0;
+      if (!known) {
+        aquarium.notice = device.name + " chưa sẵn sàng";
+      } else if (hit.step != 0) {
+        // Back onto the grid from wherever Home Assistant left it, then one step; written as the gateway writes it.
+        float next = device.stepMin + roundf((now - device.stepMin) / device.step + hit.step) * device.step;
+        next = constrain(next, device.stepMin, device.stepMax);
+        next = roundf(next * 10) / 10;
+        char text[16];
+        if (next == (int)next) snprintf(text, sizeof(text), "%d", (int)next);
+        else snprintf(text, sizeof(text), "%.1f", next);
+        if (fabsf(next - now) > 0.01f) askForChange(device, text);
+      }
+    } else if (!device.options.empty() && hit.option > 0) {
+      // A select row: the option touched; nothing if it is already the current one.
+      const DeviceOption &option = device.options[hit.option - 1];
+      if (device.state == "unavailable" || device.state == "unknown") aquarium.notice = device.name + " chưa sẵn sàng";
+      else if (option.value != device.state) askForChange(device, option.value.c_str());
+    } else if (!device.options.empty()) {
+      // A select tile steps to the next option; from an unknown state it starts at the first.
+      size_t next = 0;
+      for (size_t i = 0; i < device.options.size(); i++) {
+        if (device.options[i].value == device.state) next = (i + 1) % device.options.size();
+      }
+      if (device.state == "unavailable" || device.state == "unknown") aquarium.notice = device.name + " chưa sẵn sàng";
+      else askForChange(device, device.options[next].value.c_str());
+    } else if ((device.state == "on" && device.critical) || (device.state == "off" && device.confirmOn)) {
       aquarium.confirmName = device.name;
+      aquarium.confirmTurnOn = device.state == "off";
       confirmEntity = device.entityId;
     } else if (device.state == "on" || device.state == "off") {
       askForChange(device, device.state == "on" ? "off" : "on");
@@ -1061,6 +1216,7 @@ void handleAquariumTouch(int x, int y) {
   }
   xSemaphoreGive(textLock);
   screenDirty = true;
+  if (goHome) setMode(WORKING);  // outside the lock: setMode redraws
 }
 
 void pollTouch() {
@@ -1321,7 +1477,7 @@ void renderAquarium() {
   view.offline = !panelConnected;
   view.linkWarning = linkWarning();
   xSemaphoreGive(textLock);
-  if (view.showSystem) addBoardLines(view.systemLines);
+  if (view.page == AquariumPage::System) addBoardLines(view.systemLines);
   drawAquariumScreen(canvas, view);
 }
 
@@ -1363,6 +1519,11 @@ void handleSerialLine(const String &line) {
     xSemaphoreGive(textLock);
   } else if (line.startsWith("mode ")) {
     const String name = line.substring(5);
+    if (name == "control") {  // the aquarium mode on its control page, as the voice command opens it
+      setMode(WORKING);
+      aquariumPageOnOpen = AquariumPage::Control;
+      setMode(AQUARIUM);
+    }
     for (Mode value : {SLEEP, WORKING, ASSISTANT, AQUARIUM}) {
       if (name == modeName(value)) setMode(value);
     }
@@ -1379,6 +1540,11 @@ void handleSerialLine(const String &line) {
         (loopCount - lastCount) * 1000.0 / max<uint32_t>(1, now - lastMs), (unsigned long)loopMaxMs, modeName(mode),
         alarmRinging() ? "reo" : alarmSnoozed() ? "bao lai" : "tat", digitalRead(BUTTON) == LOW ? "an" : "nha",
         (unsigned)micRing.available(), (unsigned)speakerRing.available(), WiFi.RSSI());
+    struct tm local;
+    char clock[24] = "--:--:--";
+    if (clockValid() && getLocalTime(&local, 0)) strftime(clock, sizeof(clock), "%d/%m %H:%M:%S", &local);
+    say("Stat: gio %s (nguon %s), DHT22 %.1f C %.0f%% (tot %lu, loi %lu)\n", clock, (const char *)clockSource,
+        (float)roomTemperature, (float)roomHumidity, (unsigned long)dhtGood, (unsigned long)dhtFailed);
     lastCount = loopCount;
     lastMs = now;
     loopMaxMs = 0;
@@ -1454,10 +1620,14 @@ void setup() {
   WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
     say("WiFi: mat ket noi, ly do %u\n", info.wifi_sta_disconnected.reason);
   }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) { say("WiFi: da ket noi lai, %d dBm\n", WiFi.RSSI()); },
-               ARDUINO_EVENT_WIFI_STA_GOT_IP);
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+    say("WiFi: da ket noi lai, %d dBm\n", WiFi.RSSI());
+    ntpRestartWanted = true;  // a new address: (re)start SNTP from loop()
+  }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+  sntp_set_time_sync_notification_cb(onNtpSync);
+  setenv("TZ", TIME_ZONE, 1);
+  tzset();
   WiFi.begin(settings::WIFI_SSID, settings::WIFI_PASSWORD);
-  configTzTime("ICT-7", "pool.ntp.org");
 
   markPresence();
   panelWanted = true;  // boots into Working
@@ -1504,6 +1674,7 @@ void loop() {
   pollTouch();
   pollPir();
   pollDht();
+  pollClock();
   pollSerial();
   pollModes();
   pollScreen();

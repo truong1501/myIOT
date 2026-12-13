@@ -183,6 +183,7 @@ def make_handler(config, env, http_client, memory, music, notes, ms_todo=None, l
                      time.monotonic() - started, getattr(client, "close_code", None))
 
     async def voice_session(client, tools):
+        await tools.load_names()  # the prompt lists devices by their Home Assistant names
         if config.get("provider") == "gemini":
             turns = await gemini_live.run_session(client, config, env, tools, build_instructions(config, tools, learned))
             if learned:

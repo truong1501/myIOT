@@ -309,3 +309,234 @@ def test_bad_messages_do_not_drop_the_connection(tmp_path):
     replies = run_panel(tools, *junk, set_message("switch.den", "on"))
     assert replies == [{"type": "set_result", "entity_id": "switch.den", "ok": True}]
     assert ha_calls(requests) == ["/api/services/switch/turn_on"]
+
+
+PUMP = {"name": "bơm xả", "panel": False, "control": True, "voice": False, "confirm_on": True, "on_value": 100}
+
+
+def test_control_devices_carry_their_flags_and_numbers_read_as_on_off(tmp_path):
+    tools, _ = make_tools(tmp_path)
+    tools.devices = {"switch.den": {"name": "đèn", "control": True}, "number.bom": PUMP,
+                     "switch.an": {"name": "ẩn", "panel": False}}
+    [reply] = run_panel(tools, {"type": "get"})
+    by_id = {d["entity_id"]: d for d in reply["devices"]}
+    assert set(by_id) == {"switch.den", "number.bom"}  # on neither page: voice only
+    assert by_id["switch.den"]["control"] is True and "panel" not in by_id["switch.den"]
+    assert by_id["number.bom"]["state"] == "on"  # the fake Home Assistant answers 27
+    assert by_id["number.bom"]["panel"] is False and by_id["number.bom"]["confirm_on"] is True
+
+
+@pytest.mark.parametrize("state, shown", [("0", "off"), ("0.0", "off"), ("100", "on"), ("unavailable", "unavailable"),
+                                          ("abc", "abc")])
+def test_on_off_of_a_number(state, shown):
+    assert panel.on_off(PUMP, state) == shown
+    assert panel.on_off({"name": "x"}, state) == state
+
+
+def test_pump_on_needs_two_sets_and_sets_the_number(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.bom": PUMP}
+    on = set_message("number.bom", "on")
+    first = run_panel(tools, on)[0]
+    assert "needs_confirmation" in first and requests == []
+    assert run_panel(tools, on)[0]["ok"] is True
+    [request] = requests
+    assert request.url.path == "/api/services/number/set_value"
+    assert json.loads(request.content) == {"entity_id": "number.bom", "value": 100}
+
+
+def test_pump_off_needs_no_confirmation_and_sets_zero(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.bom": PUMP}
+    assert run_panel(tools, set_message("number.bom", "off"))[0]["ok"] is True
+    assert json.loads(requests[0].content) == {"entity_id": "number.bom", "value": 0}
+
+
+def test_number_without_on_value_is_an_error(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.x": {"name": "x"}}
+    assert "error" in run_panel(tools, set_message("number.x", "off"))[0]
+    assert requests == []
+
+
+def test_max_on_s_turns_the_device_off_again(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.bom": {**PUMP, "confirm_on": False, "max_on_s": 0.01}}
+
+    async def scenario():
+        assert (await tools.control_device("number.bom", "on"))["ok"]
+        await asyncio.sleep(0.05)
+
+    asyncio.run(scenario())
+    assert [json.loads(r.content)["value"] for r in requests] == [100, 0]
+
+
+def test_turning_off_by_hand_cancels_the_auto_off(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.bom": {**PUMP, "confirm_on": False, "max_on_s": 0.02}}
+
+    async def scenario():
+        await tools.control_device("number.bom", "on")
+        await tools.control_device("number.bom", "off")
+        await asyncio.sleep(0.05)
+
+    asyncio.run(scenario())
+    assert [json.loads(r.content)["value"] for r in requests] == [100, 0]
+
+
+FAN = {"name": "quạt", "panel": False, "control": True, "voice": False,
+       "options": {"auto": "Tự động", "setpoint": "Theo nhiệt độ"}}
+
+
+def test_select_sends_its_options_and_selects_one(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"select.quat": FAN}
+    [reply] = run_panel(tools, {"type": "get"})
+    assert reply["devices"][0]["options"] == [{"value": "auto", "name": "Tự động"},
+                                              {"value": "setpoint", "name": "Theo nhiệt độ"}]
+    assert run_panel(tools, set_message("select.quat", "setpoint"))[0]["ok"] is True
+    assert requests[-1].url.path == "/api/services/select/select_option"
+    assert json.loads(requests[-1].content) == {"entity_id": "select.quat", "option": "setpoint"}
+
+
+@pytest.mark.parametrize("action", ["on", "fixed", None])
+def test_select_refuses_what_is_not_an_option(tmp_path, action):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"select.quat": FAN}
+    assert "error" in run_panel(tools, set_message("select.quat", action))[0]
+    assert requests == []
+
+
+def test_readonly_socket_cannot_be_switched_from_the_screen(tmp_path):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"switch.nguon": {"name": "nguồn", "readonly": True, "panel": False}}
+    for action in ("on", "off"):
+        assert "error" in run_panel(tools, set_message("switch.nguon", action))[0]
+    assert requests == []
+
+
+STEPPER = {"fallback_name": "tốc độ quạt", "panel": False, "control": True, "voice": False, "min": 0, "max": 100, "step": 10}
+
+
+def test_stepper_number_is_sent_whole_with_its_range(tmp_path):
+    tools, _ = make_tools(tmp_path)
+    tools.devices = {"number.quat": STEPPER}
+    [reply] = run_panel(tools, {"type": "get"})
+    [device] = reply["devices"]
+    assert device["stepper"] == {"min": 0, "max": 100, "step": 10} and device["state"] == "27"
+    assert panel.shown_state(STEPPER, "60.0") == "60" and panel.shown_state(STEPPER, "unavailable") == "unavailable"
+
+
+@pytest.mark.parametrize("action, ok", [("70", True), ("0", True), ("100", True), ("101", False), ("-1", False),
+                                        ("on", False), ("7.5", False), ("abc", False), ("nan", False)])
+def test_stepper_sets_a_value_in_range(tmp_path, action, ok):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.quat": STEPPER}
+    [reply] = run_panel(tools, set_message("number.quat", action))
+    assert ("ok" in reply) is ok
+    if ok:
+        assert json.loads(requests[-1].content) == {"entity_id": "number.quat", "value": int(action)}
+    else:
+        assert requests == []
+
+
+SETPOINT = {"control": True, "voice": False, "panel": False, "min": 22, "max": 32, "step": 0.5}
+
+
+@pytest.mark.parametrize("action, value", [("26.5", 26.5), ("22", 22), ("32", 32), ("26.3", None), ("21.5", None),
+                                           ("32.5", None), ("on", None)])
+def test_setpoint_stepper_takes_half_degrees_in_range(tmp_path, action, value):
+    tools, requests = make_tools(tmp_path)
+    tools.devices = {"number.dat": SETPOINT}
+    [reply] = run_panel(tools, set_message("number.dat", action))
+    if value is None:
+        assert "error" in reply and requests == []
+    else:
+        assert reply["ok"] and json.loads(requests[-1].content) == {"entity_id": "number.dat", "value": value}
+
+
+def test_setpoint_state_is_sent_as_the_screen_writes_it():
+    assert panel.shown_state(SETPOINT, "26.5") == "26.5" and panel.shown_state(SETPOINT, "27.0") == "27"
+
+
+@pytest.mark.parametrize("duty, sent", [("60", 60), ("0", 100), ("unavailable", 100), ("150", 100)])
+def test_pump_on_uses_the_duty_from_its_source_entity(tmp_path, duty, sent):
+    import httpx
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path == "/api/states/number.duty":
+            return httpx.Response(200, json={"state": duty, "attributes": {}})
+        return httpx.Response(200, json={})
+
+    tools, _ = make_tools(tmp_path)
+    tools.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    tools.devices = {"number.bom": {**PUMP, "confirm_on": False, "on_value_from": "number.duty"}}
+    assert asyncio.run(tools.control_device("number.bom", "on"))["ok"]
+    assert json.loads(requests[-1].content) == {"entity_id": "number.bom", "value": sent}
+
+
+def test_panel_answer_carries_the_pi_clock(tmp_path):
+    import time
+    tools, _ = make_tools(tmp_path)
+    [reply] = run_panel(tools, {"type": "get"})
+    assert abs(reply["epoch"] - time.time()) < 5
+
+
+def pumps_tools(tmp_path, states):
+    import httpx
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        entity = request.url.path.rsplit("/", 1)[-1]
+        if request.url.path.startswith("/api/states/"):
+            if states.get(entity) is None:
+                return httpx.Response(404, json={})
+            return httpx.Response(200, json={"state": states[entity], "attributes": {}})
+        return httpx.Response(200, json={})
+
+    tools, _ = make_tools(tmp_path)
+    tools.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    tools.devices = {"jarvis.pumps_off": {"fallback_name": "tắt bơm", "turns_off": ["number.in", "number.out"]},
+                     "number.in": PUMP, "number.out": PUMP}
+    return tools, requests
+
+
+@pytest.mark.parametrize("states, shown", [({"number.in": "0", "number.out": "0"}, "off"),
+                                           ({"number.in": "0", "number.out": "60.0"}, "on"),
+                                           ({"number.in": "unavailable", "number.out": "0"}, "off"),
+                                           ({}, "unavailable")])
+def test_pumps_off_is_lit_while_a_pump_runs(tmp_path, states, shown):
+    tools, _ = pumps_tools(tmp_path, states)
+    [reply] = run_panel(tools, {"type": "get"})
+    group = next(d for d in reply["devices"] if d["entity_id"] == "jarvis.pumps_off")
+    assert group["state"] == shown and group["momentary"] is True and group["name"] == "tắt bơm"
+
+
+def test_pumps_off_sets_every_pump_to_zero_and_never_turns_one_on(tmp_path):
+    tools, requests = pumps_tools(tmp_path, {"number.in": "100", "number.out": "100"})
+    assert run_panel(tools, set_message("jarvis.pumps_off", "off"))[0]["ok"] is True
+    sets = [json.loads(r.content) for r in requests if r.url.path == "/api/services/number/set_value"]
+    assert sets == [{"entity_id": "number.in", "value": 0}, {"entity_id": "number.out", "value": 0}]
+    requests.clear()
+    assert "error" in run_panel(tools, set_message("jarvis.pumps_off", "on"))[0]
+    assert not [r for r in requests if r.method == "POST"]
+
+
+def test_pumps_off_cancels_a_pending_auto_off(tmp_path):
+    import tools as tools_module
+    tools, requests = pumps_tools(tmp_path, {"number.in": "0", "number.out": "0"})
+    tools.devices["number.in"] = {**PUMP, "confirm_on": False, "max_on_s": 0.05}
+
+    async def scenario():
+        await tools.control_device("number.in", "on")
+        assert "number.in" in tools_module.AUTO_OFF_TASKS
+        await tools.control_device("jarvis.pumps_off", "off")
+        assert "number.in" not in tools_module.AUTO_OFF_TASKS
+        await asyncio.sleep(0.08)
+
+    asyncio.run(scenario())
+    values = [json.loads(r.content)["value"] for r in requests if r.url.path == "/api/services/number/set_value"]
+    assert values == [100, 0, 0]  # on, then the two pumps off; no late auto-off

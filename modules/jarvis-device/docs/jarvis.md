@@ -17,7 +17,7 @@ Sequence diagram: [../../../docs/diagrams/jarvis-voice-session.html](../../../do
 | `SLEEP` | screen off | idle | PIR motion → `WORKING` |
 | `WORKING` | big clock (`clockface.cpp`) + water alert | PIR, or end of a session | click → `ASSISTANT` |
 | `ASSISTANT` | face animation + transcript | single click | click again, `end_session`, or 5 min idle (`IDLE_CLOSE_MS`) |
-| `AQUARIUM` | device switches + water temperature / level delta | double click, or `show_aquarium_screen` tool | 5 min without touch |
+| `AQUARIUM` | **Hồ cá**: water / room temperature, humidity, level delta, then a 2x2 grid: up to 3 device buttons (devices without `panel: false`, e.g. aquarium light, CO2, "Tắt bơm") and "Xem thêm >". **Xem thêm**: a 3x3 grid of up to 8 devices with `control: true` and "< Hồ cá". **Hệ thống**: the title bar on Hồ cá opens it, the title bar on the other pages goes back to Hồ cá. Buttons show state by colour only (lit = on, grey = off, dim with "?" = unknown); a select shows its option, a stepper its value with - and + at the ends; a `turns_off` action always sends off | double click (Hồ cá), `show_aquarium_screen` (Hồ cá), `show_control_screen` (Xem thêm) | 5 min without touch |
 
 The device runs four FreeRTOS tasks, pinned to cores:
 
@@ -45,7 +45,7 @@ The device runs four FreeRTOS tasks, pinned to cores:
    - `transcript`;
    - `emotion`, which comes from `emotions.py` keywords or from the `set_face` tool;
    - `clear` (barge-in);
-   - `mode` (for example `aquarium`);
+   - `mode` (`aquarium`, or `control` for the aquarium mode on its control page);
    - `turn_done {timers}`;
    - `end_session`;
    - `error`.
@@ -59,7 +59,7 @@ The device runs four FreeRTOS tasks, pinned to cores:
 | Home Assistant | `control_device` (allowlist only; turning off a `critical` device needs a spoken confirmation), `get_device_state`, `run_scene` |
 | Info | `get_time`, `get_weather` (Open-Meteo), `get_gold_price` (vang.today), `web_search` (OpenAI Responses), `ask_big_model` (Gemini Flash, 20 calls a day) |
 | Personal | `remember` / `list_memories` / `forget` (`data/memory.json`), `manage_notes` (`kind=aquarium` is the aquarium journal), `manage_todo` (HA todo or Microsoft To Do), `manage_calendar` (HA Google Calendar), `morning_brief` |
-| Device | `set_face`, `show_aquarium_screen`, `set_timer` (at most 5; up to 24 h; lives in the session), `manage_alarm` (stored on the device, rings with a beep; see [design/alarm.md](../../../docs/design/alarm.md)), `end_session` |
+| Device | `set_face`, `show_aquarium_screen`, `show_control_screen`, `set_timer` (at most 5; up to 24 h; lives in the session), `manage_alarm` (stored on the device, rings with a beep; see [design/alarm.md](../../../docs/design/alarm.md)), `end_session` |
 | PC | `control_music` (yt-dlp search, then the PC agent plays it), `control_pc` (lock, open an allowlisted app) |
 
 > **Timers vs alarms.** `set_timer` lives inside the model session, so closing the session cancels it. Alarms (`manage_alarm`) are stored in the device's NVS and ring from its own clock, even with the Pi off: [design/alarm.md](../../../docs/design/alarm.md).

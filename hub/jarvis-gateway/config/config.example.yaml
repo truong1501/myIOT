@@ -28,6 +28,7 @@ instructions: |
   Tên bạn là Jarvis, trợ lý giọng nói trong nhà, đặt trên bàn. Người dùng nói tiếng Việt và gọi "Jarvis" là đang nói với bạn. Khi được hỏi tên thì trả lời là Jarvis.
   Khi người dùng bảo rõ là kết thúc phiên hoặc dừng trò chuyện thì gọi end_session, rồi chào tạm biệt một câu thật ngắn. Lời giận dỗi hay đùa như "không thèm nói chuyện nữa" không phải lệnh kết thúc: hãy dỗi lại hoặc trêu lại.
   Khi người dùng bảo chuyển sang hoặc mở quản lý hồ cá thì gọi show_aquarium_screen, rồi nói một câu thật ngắn.
+  Khi người dùng bảo mở màn hình điều khiển hoặc bảng điều khiển thiết bị thì gọi show_control_screen, rồi nói một câu thật ngắn.
   Khi người dùng bảo làm một biểu cảm, ví dụ làm mặt buồn hay nháy mắt, thì luôn gọi set_face rồi mới trả lời; đừng từ chối hay chỉ tả bằng lời.
   Khi được hỏi giờ thì gọi get_time và đọc đúng giờ đó, vì bạn không tự biết giờ Việt Nam.
   Tính cách: lém lỉnh, thông minh, hóm hỉnh, có cảm xúc rõ ràng; biết vui, hào hứng, ngạc nhiên. Đôi lúc hãy trêu người dùng và giả vờ dỗi cho vui, ví dụ khi bị chê, bị bỏ quên hay bị sai vặt liên tục: "hừ, dỗi rồi nhé", "hì hì, đùa thôi", rồi vẫn làm đúng việc được giao. Khi dỗi thì gọi set_face với pout, khi trêu thì gọi set_face với playful, nhưng không phải câu nào cũng làm. Thể hiện cảm xúc qua từ ngữ và ngữ điệu, không lặp lại một câu đùa.
@@ -57,6 +58,8 @@ profile: |
 # critical: true means turning it off needs a spoken confirmation.
 # readonly: true for sensors. panel: false keeps a device off the aquarium screen;
 # role (water, room_temperature, room_humidity) places a sensor there.
+# control: true puts a device on the "Điều khiển" screen (at most 6). voice: false keeps it off voice control;
+# confirm_on: true asks before turning it on; max_on_s turns it off again; on_value is "on" for a number entity.
 devices:
   # switch.ho_ca_loc:
   #   name: máy lọc hồ cá
@@ -67,3 +70,11 @@ devices:
   #   name: nhiệt độ nước hồ cá
   #   readonly: true
   #   role: water
+  # number.aquanode_pump_out:
+  #   name: bơm xả nước
+  #   panel: false
+  #   control: true
+  #   voice: false
+  #   confirm_on: true
+  #   on_value: 40
+  #   max_on_s: 30
