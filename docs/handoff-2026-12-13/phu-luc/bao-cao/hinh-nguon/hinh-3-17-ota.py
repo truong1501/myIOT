@@ -1,9 +1,9 @@
-# Hình 3.17. Trình tự cập nhật firmware OTA (fw = firmware) qua CoreIOT hoặc web Pi, gateway và AquaNode (NodeMCU).
+# Hình 3.17. Trình tự cập nhật firmware OTA (fw = firmware) qua CoreIOT hoặc web Pi, gateway và AquaNode (YOLO UNO hoặc NodeMCU).
 from _ve import *
 
 f, ax = canvas(160, 92)
 who = [('CoreIOT', '(OTA updates)', 14), ('aquarium-web', '(Pi :8080, Nạp firmware)', 45),
-       ('coreiot-bridge', '(Raspberry Pi)', 77), ('Mosquitto', '(Pi, LAN)', 107), ('AquaNode', '(ESP32 NodeMCU-32S)', 140)]
+       ('coreiot-bridge', '(Raspberry Pi)', 77), ('Mosquitto', '(Pi, LAN)', 107), ('AquaNode', '(YOLO UNO / NodeMCU)', 140)]
 X = {}
 for name, sub, x in who:
     X[name] = x
@@ -27,12 +27,14 @@ def msg(y, a, b, text, color=INK, via=None, dashed=False):
             bbox=dict(boxstyle='square,pad=0.1', fc='white', ec='none'))
 
 
-msg(19, 'CoreIOT', 'coreiot-bridge', '1. Gán gói: shared attribute fw_title, fw_version, fw_checksum')
+msg(19, 'CoreIOT', 'coreiot-bridge', '1. Gán gói: CoreIOT báo fw_title, fw_version, fw_checksum')
+ax.text(45.5, 22.2, 'bridge còn tự hỏi lại gói đang gán mỗi 60 s (phòng khi CoreIOT không báo)', fontsize=11.5,
+        color=GREY, ha='center', va='center', style='italic', bbox=dict(boxstyle='square,pad=0.1', fc='white', ec='none'))
 msg(27, 'coreiot-bridge', 'CoreIOT', '2. Tải gói bằng token, kiểm SHA-256 · DOWNLOADING → DOWNLOADED')
 msg(35, 'aquarium-web', 'coreiot-bridge', "1'. Hoặc nạp từ web Pi: kéo thả .signed.bin, kiểm chữ ký",
     color=ORG, dashed=True)
 msg(44, 'coreiot-bridge', 'AquaNode', '3. set/ota {url https://Pi:8443, version, sha256}', via='Mosquitto')
-ax.text(123.5, 46.3, 'node từ chối nếu bơm đang chạy / đang thay nước', fontsize=11.5, color=GREY, ha='center',
+ax.text(123.5, 46.3, 'bơm đang chạy / đang thay nước: bridge chờ, node cũng từ chối', fontsize=11.5, color=GREY, ha='center',
         va='center', style='italic', bbox=dict(boxstyle='square,pad=0.1', fc='white', ec='none'))
 msg(54, 'AquaNode', 'coreiot-bridge', '4. Tải firmware qua HTTPS (CA riêng, chỉ trong LAN)')
 msg(63, 'AquaNode', 'coreiot-bridge', '5. Tiến độ nodes/<id>/ota: VERIFIED, UPDATING, bản mới chạy', via='Mosquitto')
