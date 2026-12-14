@@ -56,8 +56,8 @@ single source of truth: change settings with the `setSettings` RPC, never by edi
 | Method | Params | Becomes |
 | --- | --- | --- |
 | `setPumpIn`, `setPumpOut` | `0..100` or `{"value": n}` | `set/pump_in`, `set/pump_out` |
-| `setFan` | `0..100` or `"auto"` | `set/fan` |
-| `setFanMode` | `true` = "Tự động" (setpoint: keep water at `fan_sp_c`), `false` = "Cố định" (fixed); `"auto"` = old curve | `set/fan` `setpoint` / `set/settings {"fan_mode":"fixed"}` |
+| `setFan` | `0..100` (fixed) or `"auto"` (= "Tự động"/setpoint since firmware 1.4.7) | `set/fan` |
+| `setFanMode` | `true` = "Tự động" (setpoint: keep water at `fan_sp_c`), `false` = "Cố định" (fixed); `"auto"` = setpoint too (the curve mode is gone since 1.4.7) | `set/fan` `setpoint` / `set/settings {"fan_mode":"fixed"}` |
 | `waterChange` | `{"action":"change","drain_cm":3,"fill_cm":3}`, `{"action":"drain","cm":3}`, `{"action":"fill","cm":3}`, `{"action":"stop"}` | `set/water_change` |
 | `setSettings` | partial settings object | `set/settings` |
 | `getPumpIn`, `getPumpOut`, `getFan`, `getFanMode`, `getState` | — | answered from the last state (`getFanMode`: `true` when setpoint) |
@@ -154,6 +154,11 @@ When `AQUANODE_ACCESS_TOKEN` is set, the bridge also handles OTA updates (full g
 
 - It watches the AquaNode's `fw_*` shared attributes on `v1/gateway/attributes`. It also asks for them on
   `v1/gateway/attributes/request` each time the device connects.
+- It also reads them every `OTA_POLL_S` (default 60 s, 0 = off) over the HTTP device API. CoreIOT can stop pushing
+  them to the gateway: on 2026-12-13, after the AquaNode rebooted a few times in a row, assignments stayed at
+  `INITIATED` while telemetry and RPC still worked. An assignment the node already runs, or one overridden by a flash
+  from the Pi page, is not run again. One that arrives while a pump, a water change or the overflow probe is active
+  waits for the next poll instead of failing. Each skip is logged once with its reason.
 - It downloads the assigned package with the device token, checks its size and checksum, and keeps it in `data/ota/`.
 - It serves the package at `https://<pi>:8443/fw/<title>-<version>.bin`. Port 8443 is published on `OTA_BIND_IP` only,
   with a certificate from `tools/make_ota_ca.sh` in `certs/`.

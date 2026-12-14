@@ -47,6 +47,8 @@ Fetch = Callable[[str, str], bytes]           # (title, version) -> file bytes; 
 Report = Callable[[dict], None]               # telemetry for the AquaNode device
 SendCommand = Callable[[str], str | None]     # set/ota payload -> None when published, else an error code
 Spawn = Callable[[Callable[[], None]], None]  # run a function in the background
+Poll = Callable[[], dict]                     # () -> fw_* shared attributes now assigned on CoreIOT
+NodeBusy = Callable[[], str | None]           # () -> why the node would refuse an OTA now (pumps), else None
 
 
 @dataclass
@@ -56,6 +58,7 @@ class OtaConfig:
     timeout_s: float = 600.0      # assignment -> UPDATED/FAILED
     title_prefix: str = "aquanode-"
     local_dir: Path | None = None # shared with aquarium-web (None: local flash off)
+    poll_s: float = 60.0          # re-read the assignment over HTTP (0: off)
 
 
 @dataclass
@@ -92,7 +95,8 @@ def file_name(title: str, version: str) -> str:
 
 class OtaManager:
     def __init__(self, cfg: OtaConfig, fetch: Fetch, report: Report, send_command: SendCommand,
-                 clock: Callable[[], float] = time.time, spawn: Spawn | None = None):
+                 clock: Callable[[], float] = time.time, spawn: Spawn | None = None,
+                 poll: Poll | None = None, node_busy: NodeBusy | None = None):
         self.cfg = cfg
         self.fetch = fetch
         self.report = report
@@ -107,6 +111,15 @@ class OtaManager:
         self.request_ids: dict[int, str] = {}
         self.next_id = 1
         self.skip: tuple[str, str] | None = self._load_skip()  # assignment overridden by a local flash
+        # CoreIOT can stop pushing attribute updates for the gateway's sub-device (2026-12-13: after quick
+        # disconnect/connect pairs around OTA reboots, telemetry and RPC still worked): poll as a fallback.
+        self.poll = poll
+        self.node_busy = node_busy or (lambda: None)
+        self.last_poll = float("-inf")
+        self.polling = False
+        self.last_skip_log: tuple | None = None  # log each skip reason once, not every poll
+        self.confirmed: tuple[str, str] | None = None  # assignment the node already runs, told to CoreIOT
+        self.confirm_now = False
 
     # ------------------------------------------------------------ CoreIOT side
     def attribute_requests(self) -> list[dict]:
@@ -187,6 +200,7 @@ class OtaManager:
 
     def tick(self) -> None:
         self.check_local()
+        self._maybe_poll()
         with self.lock:
             job = self.job
             expired = bool(job and job.phase != "done" and self.clock() - job.started > self.cfg.timeout_s)
@@ -208,6 +222,10 @@ class OtaManager:
     # spawn() are only ever called after self.lock is released.
     def maybe_start(self) -> None:
         job = self._pick()
+        with self.lock:
+            confirm, self.confirm_now = self.confirm_now, False
+        if confirm:  # else CoreIOT shows INITIATED forever for a package that needs no update
+            self.report({"fw_state": "UPDATED", "fw_error": ""})
         if job:
             self._launch(job)
 
@@ -218,14 +236,57 @@ class OtaManager:
             if not title or not version or self.current is None:
                 return None  # wait until the node told us what it runs (nodes/<id>/fw)
             target = (str(title), str(version))
-            if target == self.current or target in self.handled or target == self.skip:
-                return None
+            if target == self.current:
+                if self.confirmed != target and not (self.job and self.job.phase != "done"):
+                    self.confirmed, self.confirm_now = target, True
+                return self._skip_log(target, "the node already runs it")
+            if target == self.skip:
+                return self._skip_log(target, "overridden by a flash from the Pi page (assign another package to run it)")
+            if target in self.handled:
+                return self._skip_log(target, "already tried since the bridge started (restart the bridge to retry)")
             if self.job and self.job.phase != "done":
-                return None
+                return self._skip_log(target, f"waiting for {self.job.title} {self.job.version}")
             if not target[0].startswith(self.cfg.title_prefix):
-                return None  # a package for another device type
+                return self._skip_log(target, "a package for another device type")
+            busy = self.node_busy()
+            if busy:
+                return self._skip_log(target, f"waiting: {busy}")  # not handled: retried at the next poll
+            self.last_skip_log = None
             return self._new_job(target[0], target[1], a.get("fw_size"), a.get("fw_checksum"),
                                  a.get("fw_checksum_algorithm"))
+
+    def _skip_log(self, target: tuple[str, str], reason: str) -> None:  # holding self.lock
+        if self.last_skip_log != (target, reason):
+            self.last_skip_log = (target, reason)
+            log.info("CoreIOT assignment %s %s not started: %s", target[0], target[1], reason)
+        return None
+
+    # ------------------------------------------------------------ poll (fallback for lost pushes)
+    def _maybe_poll(self) -> None:
+        with self.lock:
+            if not self.poll or self.cfg.poll_s <= 0 or self.polling or self.clock() - self.last_poll < self.cfg.poll_s:
+                return
+            self.polling, self.last_poll = True, self.clock()
+        self.spawn(self._poll_once)
+
+    def _poll_once(self) -> None:
+        try:
+            values = {k: v for k, v in (self.poll() or {}).items() if k in FW_KEYS}
+        except Exception as err:  # noqa: BLE001 - network: try again at the next poll
+            log.warning("CoreIOT assignment poll failed: %s", type(err).__name__)
+            values = None
+        finally:
+            with self.lock:
+                self.polling = False
+        if not values:
+            return
+        with self.lock:
+            changed = any(self.attrs.get(k) != v for k, v in values.items())
+        if changed:
+            log.info("CoreIOT assignment read by poll (the push was missed or not sent yet)")
+            self.on_attributes(values)
+        else:
+            self.maybe_start()  # e.g. the pumps were running at the last try
 
     def _new_job(self, title, version, size, checksum, algorithm) -> Job:  # holding self.lock
         self.handled.add((title, version))
@@ -393,6 +454,21 @@ def coreiot_fetch(http_url: str, device_token: str, timeout_s: float = 60.0) -> 
         return data
 
     return fetch
+
+
+def coreiot_assignment(http_url: str, device_token: str, timeout_s: float = 15.0) -> Poll:
+    """ThingsBoard device API: GET /api/v1/<device token>/attributes?sharedKeys=fw_... (token in the path: never log
+    the URL). Independent of the gateway MQTT session, so it works when attribute pushes stop arriving."""
+    ctx = ssl.create_default_context()
+    url = (f"{http_url.rstrip('/')}/api/v1/{urllib.parse.quote(device_token, safe='')}/attributes?"
+           + urllib.parse.urlencode({"sharedKeys": ",".join(FW_KEYS)}))
+
+    def poll() -> dict:
+        with urllib.request.urlopen(url, timeout=timeout_s, context=ctx) as resp:  # noqa: S310 - https only
+            body = json.loads(resp.read(65536))
+        return body.get("shared") or {}
+
+    return poll
 
 
 def serve_firmware(cache_dir: Path, cert: str, key: str, port: int = 8443, bind: str = "0.0.0.0") -> ThreadingHTTPServer:

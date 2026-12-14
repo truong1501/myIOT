@@ -131,7 +131,7 @@ def rpc_to_command(method: str, params) -> tuple[str, str]:
         if value in (True, "setpoint"):
             return "fan", "setpoint"   # keep the water at fan_sp_c (the only automatic mode the UIs offer now)
         if value == "auto":
-            return "fan", "auto"       # old temperature curve, still accepted for scripts
+            return "fan", "auto"       # old name, the node (1.4.7+) treats it as setpoint
         if value in (False, "fixed"):
             return "settings", '{"fan_mode":"fixed"}'
         raise RpcError("BAD_VALUE")

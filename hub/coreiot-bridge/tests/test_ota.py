@@ -134,7 +134,7 @@ class OtaBridgeTest(unittest.TestCase):
         self.node_live()
         self.assign({**ASSIGN, "fw_version": "1.4.0"})
         self.assertEqual(self.fetched, [])
-        self.assertEqual(self.fw_states(), [])
+        self.assertEqual(self.fw_states(), [("UPDATED", "")])  # CoreIOT's INITIATED ends: nothing to update
 
     def test_checksum_and_size_checks(self):
         self.node_live()
@@ -292,6 +292,83 @@ class OtaBridgeTest(unittest.TestCase):
         status, _ = self.local_request()
         self.assertEqual(status["error"], "NODE_OFFLINE")
         self.assertEqual(self.fw_states()[-1], ("FAILED", "NODE_OFFLINE"))
+
+    # ------------------------------------------------------------ poll (CoreIOT push lost, 2026-12-13)
+    def with_poll(self, assigned):
+        self.polled = []
+        def poll():
+            self.polled.append(dict(assigned))
+            return dict(assigned)
+        self.bridge.ota.poll = poll
+        self.bridge.ota.node_busy = self.bridge.ota_node_busy
+        return assigned
+
+    def poll_now(self):
+        self.clock.now += 61
+        self.bridge.tick()
+
+    def test_poll_starts_an_assignment_whose_push_was_lost(self):
+        self.node_live()
+        self.local_request()  # flash from the Pi page, as on 2026-12-13
+        self.send(f"nodes/{NODE}/ota", {"fw_state": "UPDATED", "fw_error": "", "fw_version": "1.4.5"})
+        self.send(f"nodes/{NODE}/fw", {**FW, "current_fw_version": "1.4.5"})
+        assigned = self.with_poll({**ASSIGN, "fw_version": "1.4.6"})  # assigned on CoreIOT, no push arrives
+        self.poll_now()
+        self.assertEqual(self.fetched, [("aquanode-nodemcu32", "1.4.6")])
+        self.assertEqual(self.ota_commands()[-1]["version"], "1.4.6")
+        self.send(f"nodes/{NODE}/ota", {"fw_state": "UPDATED", "fw_error": "", "fw_version": "1.4.6"})
+        self.send(f"nodes/{NODE}/fw", {**FW, "current_fw_version": "1.4.6"})
+        for _ in range(3):  # same assignment, already running: no second OTA
+            self.poll_now()
+        self.assertEqual(len(self.fetched), 1)
+        self.assertEqual(len(self.polled), 4)
+        self.assertEqual(assigned["fw_version"], "1.4.6")
+
+    def test_poll_waits_while_a_pump_runs(self):
+        self.node_live()
+        self.send(f"nodes/{NODE}/state", {**STATE, "pump_in": 40})
+        self.with_poll(ASSIGN)
+        self.poll_now()
+        self.assertEqual(self.fetched, [])  # node would refuse: wait, do not burn the assignment
+        self.send(f"nodes/{NODE}/state", {**STATE, "wc": {"phase": "drain"}})
+        self.poll_now()
+        self.assertEqual(self.fetched, [])
+        self.send(f"nodes/{NODE}/state", {**STATE, "wc": {"phase": "idle"}})
+        self.poll_now()
+        self.assertEqual(self.fetched, [("aquanode-nodemcu32", "1.4.1")])
+
+    def test_assignment_of_the_running_version_is_confirmed_once(self):
+        self.node_live()
+        self.with_poll({**ASSIGN, "fw_version": "1.4.0"})  # what the node runs: CoreIOT says INITIATED
+        self.poll_now()
+        self.poll_now()
+        self.assertEqual(self.fetched, [])
+        self.assertEqual(self.fw_states(), [("UPDATED", "")])
+
+    def test_poll_is_rate_limited_and_survives_errors(self):
+        self.node_live()
+        calls = []
+        def poll():
+            calls.append(1)
+            raise OSError("network")
+        self.bridge.ota.poll = poll
+        self.bridge.tick()
+        self.bridge.tick()  # within 60 s: no second request
+        self.assertEqual(len(calls), 1)
+        self.poll_now()
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(self.bridge.ota.polling)
+
+    def test_skip_overridden_assignment_is_not_run_by_poll(self):
+        self.node_live()
+        self.bridge.ota.attrs.update({**ASSIGN, "fw_version": "1.4.0"})
+        self.local_request()  # 1.4.0 assignment overridden by the Pi page
+        self.send(f"nodes/{NODE}/ota", {"fw_state": "UPDATED", "fw_error": "", "fw_version": "1.4.5"})
+        self.send(f"nodes/{NODE}/fw", {**FW, "current_fw_version": "1.4.5"})
+        self.with_poll({**ASSIGN, "fw_version": "1.4.0"})
+        self.poll_now()
+        self.assertEqual(self.fetched, [])
+        self.assertEqual(len(self.ota_commands()), 1)
 
 
 if __name__ == "__main__":

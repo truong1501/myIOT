@@ -248,6 +248,18 @@ class Bridge:
             return "LOCAL_BROKER_DISCONNECTED"
         return None
 
+    def ota_node_busy(self) -> str | None:
+        """Why the AquaNode would refuse an OTA now (its own guard, ota.cpp). No lock: called holding the OTA lock
+        (lock order), and reading one dict entry is atomic."""
+        st = self.states.get(self.aquanode_id) or {}
+        if st.get("pump_in") or st.get("pump_out"):
+            return "a pump is running"
+        if isinstance(st.get("wc"), dict) and st["wc"].get("phase") not in (None, "idle"):
+            return "a water change is running"
+        if st.get("overflow"):
+            return "the overflow probe is wet"
+        return None
+
     def tick(self) -> None:
         self.flush()
         if self.ota:

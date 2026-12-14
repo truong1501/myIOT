@@ -17,7 +17,7 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 
 from .core import Bridge, Config
-from .ota import OtaConfig, OtaManager, coreiot_fetch, serve_firmware
+from .ota import OtaConfig, OtaManager, coreiot_assignment, coreiot_fetch, serve_firmware
 from .sockets import HomeAssistant, SocketConfig, SocketManager, parse_entities, parse_names
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -49,7 +49,9 @@ def setup_ota(bridge: Bridge, cloud_host: str) -> None:
         ota_cfg.local_dir = Path(local)
         ota_cfg.local_dir.mkdir(parents=True, exist_ok=True)
     http_url = env("COREIOT_HTTP_URL", f"https://{cloud_host}")
-    bridge.ota = OtaManager(ota_cfg, coreiot_fetch(http_url, token), bridge.ota_report, bridge.ota_send_command)
+    ota_cfg.poll_s = float(env("OTA_POLL_S", "60"))
+    bridge.ota = OtaManager(ota_cfg, coreiot_fetch(http_url, token), bridge.ota_report, bridge.ota_send_command,
+                            poll=coreiot_assignment(http_url, token), node_busy=bridge.ota_node_busy)
     serve_firmware(ota_cfg.cache_dir, env("OTA_TLS_CERT", "/certs/server.pem"), env("OTA_TLS_KEY", "/certs/server.key"),
                    int(env("OTA_PORT", "8443")))
     log.info("OTA enabled: CoreIOT %s, node fetches from %s", http_url, ota_cfg.public_url)
