@@ -9,6 +9,25 @@
 
 static bool is(const char* a, const char* b) { return strcmp(a, b) == 0; }
 
+static void test_pump_stop_reason() {
+    // args: is_in, ota, overflow, wc_was_active, wc_active, wc_result, manual_timeout
+    assert(is(pump_stop_reason(true, true, true, true, false, "DONE", true), "OTA"));
+    assert(is(pump_stop_reason(true, false, true, true, true, "IDLE", false), "OVERFLOW"));
+    assert(is(pump_stop_reason(false, false, true, false, false, "IDLE", true), "MANUAL_TIMEOUT"));  // overflow only cuts IN
+    assert(is(pump_stop_reason(true, false, false, true, false, "TIMEOUT", false), "TIMEOUT"));
+    assert(is(pump_stop_reason(false, false, false, true, false, "STOPPED", false), "STOPPED"));
+    assert(is(pump_stop_reason(false, false, false, true, true, "IDLE", false), "DRAIN_DONE"));
+    assert(is(pump_stop_reason(true, false, false, false, false, "IDLE", true), "MANUAL_TIMEOUT"));
+    assert(is(pump_stop_reason(true, false, false, false, false, "IDLE", false), "USER_STOP"));
+}
+
+static void test_fan_mode_names() {
+    assert(fan_mode_from_name("fixed") == kFanModeFixed);
+    assert(fan_mode_from_name("setpoint") == kFanModeSetpoint);
+    assert(fan_mode_from_name("auto") == kFanModeSetpoint);  // old curve name maps to the setpoint mode
+    assert(fan_mode_from_name("curve") == -1 && fan_mode_from_name("") == -1 && fan_mode_from_name(nullptr) == -1);
+}
+
 static void test_fan() {
     const FanCurve c{27.0f, 30.0f, 35};
     assert(fan_auto_duty(26.0f, true, c, 0) == 0);
@@ -126,6 +145,8 @@ static void test_stamp_ahead_of_now() {
 }
 
 int main() {
+    test_fan_mode_names();
+    test_pump_stop_reason();
     test_fan();
     test_parsers();
     test_water_change();

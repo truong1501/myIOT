@@ -22,11 +22,11 @@ void set_tank_defaults(AppConfig& c) {
     c.fan = {27.0f, 30.0f, 35};
     c.full_distance_cm = 0.0f;  // user must measure and set before filling
     c.overflow_mv = 1500;
-    c.max_phase_s = 600;
+    c.max_phase_s = 900;  // 15 min (owner, 2026-12-14; was 600)
     c.fill_duty = kDefaultPumpDuty;
     c.drain_duty = kDefaultPumpDuty;
     c.publish_period_s = 10;
-    c.fan_fixed = 0;
+    c.fan_fixed = kFanModeSetpoint;
     c.fan_fixed_duty = 100;
     c.fan_pi = default_fan_pi();
     c.manual_max_s = kDefaultManualMaxS;
@@ -53,6 +53,10 @@ void sanitize(AppConfig& c) {
     c.mqtt_pass[sizeof(c.mqtt_pass) - 1] = c.tank_id[sizeof(c.tank_id) - 1] = '\0';
     c.admin_pass[sizeof(c.admin_pass) - 1] = c.admin_user[sizeof(c.admin_user) - 1] = '\0';
     if (!valid_tank_settings(c)) set_tank_defaults(c);
+    if (c.fan_fixed == kFanModeAuto) c.fan_fixed = kFanModeSetpoint;  // curve mode retired in 1.4.7
+    // shortcut: 600 s (old default) is read as 900 at every boot, so 600 cannot be chosen; a config version bump
+    // would fix it but breaks rollback to 1.4.7 (it would drop a v5 config), so only if 600 is ever needed.
+    if (c.max_phase_s == 600) c.max_phase_s = 900;
     if (!c.admin_user[0]) copy_str(c.admin_user, kDefaultAdminUser);
     if (!c.admin_pass[0]) copy_str(c.admin_pass, kDefaultAdminPass);
 }

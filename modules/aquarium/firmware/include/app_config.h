@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <string.h>
 #include "control_logic.h"
 #include "fan_control.h"
 
@@ -61,6 +62,16 @@ constexpr uint8_t kFanModeAuto = 0, kFanModeFixed = 1, kFanModeSetpoint = 2;
 
 inline const char* fan_mode_name(uint8_t m) {
     return m == kFanModeFixed ? "fixed" : m == kFanModeSetpoint ? "setpoint" : "auto";
+}
+
+// The UIs offer two modes (owner, 2026-12-13): "Cố định" = fixed, "Tự động" = setpoint. The old temperature curve is
+// no longer selectable (it only runs as the safe fan during OTA); its name "auto" is accepted and means setpoint.
+// Returns -1 for an unknown name.
+inline int fan_mode_from_name(const char* m) {
+    if (!m) return -1;
+    if (strcmp(m, "fixed") == 0) return kFanModeFixed;
+    if (strcmp(m, "setpoint") == 0 || strcmp(m, "auto") == 0) return kFanModeSetpoint;
+    return -1;
 }
 
 // Shared validation for web form, MQTT and NVS load.

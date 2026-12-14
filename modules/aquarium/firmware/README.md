@@ -91,9 +91,9 @@ After swapping boards:
 
 1. **Overflow:** when the probe reads at or above the threshold, pump IN is cut immediately and every pump-in command is refused.
 2. **Full level:** you set the sensor-to-surface distance of a full tank. Filling never goes past it, and an automatic fill is refused until it is set.
-3. **Phase time limit:** each pump phase stops after `max_phase_s` (default 600 s), and a water change stops if the ultrasonic signal is lost for more than 5 s.
+3. **Phase time limit:** each pump phase stops after `max_phase_s` (default 900 s = 15 min since 1.4.8; a stored 600, the old default, is read as 900), and a water change stops if the ultrasonic signal is lost for more than 5 s.
 4. **Fan failsafe:** if the temperature reading is older than 10 s, the fan runs at 100 % (auto mode), or ramps up to 100 % at 5 %/min (setpoint mode). Fixed mode keeps its duty.
-5. **Manual pump limit:** a pump started by hand (web, MQTT, Jarvis, CoreIOT RPC) stops by itself after `manual_max_s` (default 30 s, 5–600 s on the web page). The water change program uses its own phase limit instead.
+5. **Manual pump limit:** a pump started by hand (web, MQTT, Jarvis, CoreIOT RPC) stops by itself after `manual_max_s` (default 30 s, 5–600 s on the web page). The water change program uses its own phase limit instead. Every pump stop is reported with its reason in state `pump_stop` and shown as a banner on the board page (1.4.8+). Filling never goes past the full level; when a fill or water change asks for more than fits, the page says so in an orange banner ("only about x cm fit before the full level" or "already full") instead of promising the full amount (1.4.8+).
 6. **On boot:** every pump is off. The fan follows its saved mode: auto, fixed duty, or setpoint.
 
 ## Water change

@@ -91,7 +91,7 @@ inline bool write_water_telemetry(char* output, size_t capacity, const WaterSamp
 
 // One Home Assistant MQTT Discovery entity.
 // Home Assistant offers two fan modes (owner, 2026-12-12): "Tự động" = setpoint (holds the set water temperature),
-// "Cố định" = fixed. The curve mode ("auto") stays on the web page and the settings API; in HA it shows as unknown.
+// "Cố định" = fixed, the same two as the web page. The old curve mode is gone (1.4.7): "auto" now means setpoint.
 constexpr const char* kFanModeOptions[] = {"Tự động", "Cố định", nullptr};
 
 struct DiscoverySpec {

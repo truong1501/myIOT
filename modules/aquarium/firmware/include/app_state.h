@@ -17,6 +17,10 @@ struct AppState {
     uint32_t cmd_seq = 0;
     char cmd_name[24] = "";
     const char* cmd_error = nullptr;  // static string, nullptr = accepted
+    // Last pump stop (pump_stop_reason): which pump, why, uptime in s. which == nullptr: none since boot.
+    const char* pump_stop_which = nullptr;
+    const char* pump_stop_reason = nullptr;
+    uint32_t pump_stop_uptime_s = 0;
 };
 
 extern AppConfig g_config;

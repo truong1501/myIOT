@@ -25,6 +25,7 @@ constexpr uint8_t kTestStartPct = 10, kTestStepPct = 5, kTestMaxMinDuty = 80;
 constexpr uint32_t kTestStepMs = 2000, kTestTimeoutMs = 60000;
 // Manual pump runs (web, MQTT, HA, Jarvis) stop on their own after g_config.manual_max_s. 0 = not running.
 uint32_t manual_in_since = 0, manual_out_since = 0;
+bool wc_was_active = false;  // water change running on the last control_tick (pump-stop reason)
 bool fan_test_active = false;
 uint32_t fan_test_started = 0;
 uint8_t fan_test_duty_now = 0;
@@ -71,11 +72,10 @@ bool control_set(const char* name, const char* value, const char*& error) {
     if (strcmp(name, "fan") == 0) {
         // Same persisted setting as the web "Chế độ quạt", so every UI agrees after reboot.
         AppConfig next = g_config;
-        if (strcmp(value, "auto") == 0) {
-            next.fan_fixed = kFanModeAuto;
-        } else if (strcmp(value, "setpoint") == 0) {
+        const int mode = fan_mode_from_name(value);
+        if (mode == kFanModeSetpoint) {
             next.fan_fixed = kFanModeSetpoint;
-        } else if (parse_duty(value, duty)) {
+        } else if (mode < 0 && parse_duty(value, duty)) {
             next.fan_fixed = kFanModeFixed;
             next.fan_fixed_duty = duty;
         } else {
@@ -218,11 +218,9 @@ bool control_apply_settings(JsonVariantConst s, const char*& error) {
               read_number(s, "fan_heater_c", next.fan_pi.heater_c);
     JsonVariantConst mode = s["fan_mode"];
     if (ok && !mode.isNull()) {
-        const char* m = mode.as<const char*>();
-        ok = m && (strcmp(m, "auto") == 0 || strcmp(m, "fixed") == 0 || strcmp(m, "setpoint") == 0);
-        if (ok) next.fan_fixed = strcmp(m, "fixed") == 0      ? kFanModeFixed
-                               : strcmp(m, "setpoint") == 0 ? kFanModeSetpoint
-                                                            : kFanModeAuto;
+        const int m = fan_mode_from_name(mode.as<const char*>());
+        ok = m >= 0;
+        if (ok) next.fan_fixed = static_cast<uint8_t>(m);
     }
     JsonVariantConst full = s["full_distance_cm"];
     if (ok && full.is<const char*>() && strcmp(full.as<const char*>(), "current") == 0) {
@@ -270,6 +268,8 @@ void control_tick(uint32_t now) {
             mqtt_notify_state();
         }
     };
+    const bool timeout_in = g_state.manual_in && manual_run_expired(now, manual_in_since, limit_ms);
+    const bool timeout_out = g_state.manual_out && manual_run_expired(now, manual_out_since, limit_ms);
     limit(g_state.manual_in, manual_in_since, "IN");
     limit(g_state.manual_out, manual_out_since, "OUT");
     uint8_t in = g_state.manual_in, out = g_state.manual_out;
@@ -291,6 +291,19 @@ void control_tick(uint32_t now) {
         g_state.manual_in = g_state.manual_out = 0;
         if (g_state.wc.active()) g_state.wc.stop("STOPPED_OTA");
     }
+    const bool wc_active = g_state.wc.active();
+    auto note_stop = [&](uint8_t was, uint8_t is, bool is_in, bool timed_out) {
+        if (!was || is) return;
+        g_state.pump_stop_which = is_in ? "in" : "out";
+        g_state.pump_stop_reason = pump_stop_reason(is_in, ota, g_state.overflow, wc_was_active, wc_active,
+                                                    g_state.wc.result(), timed_out);
+        g_state.pump_stop_uptime_s = now / 1000;
+        Serial.printf("Pump %s stopped: %s\n", is_in ? "IN" : "OUT", g_state.pump_stop_reason);
+        mqtt_notify_state();
+    };
+    note_stop(actuator_duty(kPumpIn), in, true, timeout_in);
+    note_stop(actuator_duty(kPumpOut), out, false, timeout_out);
+    wc_was_active = wc_active;
     set_output(kPumpIn, in);
     set_output(kPumpOut, out);
 
@@ -387,6 +400,11 @@ void write_state_json(JsonObject o, uint32_t now) {
     if (g_state.wc.active()) wc["target_cm"] = g_state.wc.target_cm();
     else wc["target_cm"] = nullptr;
     wc["result"] = g_state.wc.result();
+    JsonObject ps = o.createNestedObject("pump_stop");  // -> pump_stop_which/_reason/_uptime_s on CoreIOT
+    ps["which"] = g_state.pump_stop_which;
+    ps["reason"] = g_state.pump_stop_reason;
+    if (g_state.pump_stop_which) ps["uptime_s"] = g_state.pump_stop_uptime_s;
+    else ps["uptime_s"] = nullptr;
     JsonObject cmd = o.createNestedObject("cmd");
     cmd["seq"] = g_state.cmd_seq;
     cmd["name"] = g_state.cmd_name;

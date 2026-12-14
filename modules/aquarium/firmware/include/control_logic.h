@@ -62,3 +62,15 @@ inline uint32_t expire_after_seconds(uint16_t publish_period_s) {
     const uint32_t s = 3u * publish_period_s + 30u;
     return s < 60u ? 60u : s;
 }
+
+// Why a pump that ran on the last tick is off now (pump-stop notice for the web page, MQTT state, CoreIOT).
+// wc_was_active/wc_active: water change running on the last tick / now; wc_result is its result string.
+inline const char* pump_stop_reason(bool is_in, bool ota, bool overflow, bool wc_was_active, bool wc_active,
+                                    const char* wc_result, bool manual_timeout) {
+    if (ota) return "OTA";
+    if (is_in && overflow) return "OVERFLOW";
+    if (wc_was_active && !wc_active) return wc_result;    // DONE, TIMEOUT, DISTANCE_LOST, STOPPED, ...
+    if (wc_active) return is_in ? "FILL_DONE" : "DRAIN_DONE";  // drain reached its target, fill starts
+    if (manual_timeout) return "MANUAL_TIMEOUT";
+    return "USER_STOP";
+}

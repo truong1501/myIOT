@@ -39,14 +39,14 @@ void build_topics() {
 }
 
 bool publish_json(const char* topic, JsonDocument& doc, bool retain) {
-    char payload[1024];
+    char payload[1280];
     if (doc.overflowed() || measureJson(doc) >= sizeof(payload)) return false;
     const size_t n = serializeJson(doc, payload, sizeof(payload));
     return mqtt.publish(topic, reinterpret_cast<const uint8_t*>(payload), n, retain);
 }
 
 bool publish_state() {
-    StaticJsonDocument<1024> doc;
+    StaticJsonDocument<1280> doc;
     write_state_json(doc.to<JsonObject>(), millis());
     return publish_json(topics.state, doc, false);
 }

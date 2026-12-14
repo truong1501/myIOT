@@ -17,7 +17,7 @@ from pathlib import Path
 
 import aqfw
 
-CHIP = {"nodemcu32": 0x0000, "nodemcu32_rollback_demo": 0x0000, "yolo_uno": 0x0009}
+CHIP = {"nodemcu32": 0x0000, "nodemcu32_rollback_demo": 0x0000, "yolo_uno": 0x0009, "yolo_uno_rollback_demo": 0x0009}
 
 
 def build_dir() -> Path:
