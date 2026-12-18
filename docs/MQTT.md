@@ -42,14 +42,23 @@ The publish period comes from `publish_period_s` and defaults to 10 s.
  "distance_cm":15.3,"distance_raw_cm":15.7,"below_full_cm":0.3,
  "level_mv":420,"overflow":false,"pump_in":0,"pump_out":0,"fan":68,"fan_mode":"setpoint",
  "wc":{"phase":"idle","target_cm":null,"result":"DONE"},
+ "hold":{"status":"watching","deficit_cm":0.4,"fault":null,"last":"DONE","topups":3},
  "pump_stop":{"which":"out","reason":"DRAIN_DONE","uptime_s":3400},
  "cmd":{"seq":3,"name":"water_change","error":null}}
 ```
 
 `pump_stop` (1.4.8+) is the last time a pump went off: `which` (`in`/`out`, null = none since boot), `reason`
 (`MANUAL_TIMEOUT`, `USER_STOP`, `OVERFLOW`, `OTA`, `DRAIN_DONE`, or the water change result `DONE`/`TIMEOUT`/
-`DISTANCE_LOST`/`STOPPED`/`STOPPED_MANUAL`/`STOPPED_OTA`) and `uptime_s`. The bridge flattens it to
+`DISTANCE_LOST`/`STOPPED`/`STOPPED_MANUAL`/`STOPPED_OTA`, or `HOLD_DONE` (1.5.0+) when a level-hold top-up reached its
+level) and `uptime_s`. The bridge flattens it to
 `pump_stop_which`/`pump_stop_reason`/`pump_stop_uptime_s` on CoreIOT (telemetry only, no alarm).
+
+`hold` (1.5.0+) is the automatic level hold ("Giữ mức nước", [firmware README](../modules/aquarium/firmware/README.md#level-hold-auto-top-up-150)):
+`status` (`off`/`watching`/`low` = below the threshold, confirming/`filling`/`cooldown` = 10 min after a top-up/`fault`),
+`deficit_cm` (distance − held level, + = water below it, `null` without a level reading), `fault` (`null`, or
+`TIMEOUT`/`DISTANCE_LOST`/`OVERFLOW` from a top-up, `DROP_TOO_LARGE` = more than 10 cm low; latched until the hold
+settings are saved again), `last` (last top-up outcome since boot) and `topups` (successful top-ups since boot). A
+top-up runs as a water-change fill, so `wc` shows it too. On CoreIOT: `hold_status`, `hold_deficit_cm`, ...
 
 With `fan_mode` = `setpoint` the state also carries `fan_status` (`holding`/`approaching`/`cannot_reach`/`idle`/
 `sensor_fail`), `fan_state` (`off`/`kick`/`run`), `fan_setpoint_c`, `fan_error_c` (filtered temperature − setpoint, or
@@ -71,7 +80,7 @@ MQTT has no reply, so the node reports each command result in `cmd`:
 | `fan` | `0`..`100` (fixed duty, saved to NVS) or `setpoint` ("Tự động"); `auto` is the old name and means `setpoint` since 1.4.7 |
 | `water_change` | `{"action":"change","drain_cm":3,"fill_cm":3}` · `{"action":"drain","cm":3}` · `{"action":"fill","cm":3}` · `{"action":"stop"}` |
 | `ota` | `{"title","version","url":"https://<pi>:8443/fw/<file>","size","sha256"}`. Sent only by the CoreIOT bridge (ACL: [acl.ota.example](../hub/mosquitto/config/acl.ota.example)). Refused (reported on `nodes/<id>/ota` as `FAILED`) while a pump runs, a water change runs, on overflow, without level reading, for another title or the running version. See [ota.md](ota.md) |
-| `settings` | partial JSON: `fan_on_c`, `fan_full_c`, `fan_min_duty`, `full_distance_cm` (number or `"current"`), `overflow_mv`, `max_phase_s`, `fill_duty`, `drain_duty`, `publish_period_s`, `fan_mode` (`setpoint` = "Tự động" / `fixed` = "Cố định"; the old curve name `auto` is accepted and means `setpoint` since 1.4.7), `fan_fixed_duty`, and for the setpoint mode `fan_sp_c`, `fan_cool_rate_c_per_30min` (0.1–1.0), `fan_heater_c` (0 = unknown), plus the advanced `fan_kp`, `fan_ti_s`, `fan_k_outer`, `fan_db_c`, `fan_hyst_c`, `fan_max_duty`, `fan_slew`, `fan_min_off_s`, `fan_off_delay_s` |
+| `settings` | partial JSON: `fan_on_c`, `fan_full_c`, `fan_min_duty`, `full_distance_cm` (number or `"current"`), `overflow_mv`, `max_phase_s`, `fill_duty`, `drain_duty`, `publish_period_s`, `fan_mode` (`setpoint` = "Tự động" / `fixed` = "Cố định"; the old curve name `auto` is accepted and means `setpoint` since 1.4.7), `fan_fixed_duty`, and for the setpoint mode `fan_sp_c`, `fan_cool_rate_c_per_30min` (0.1–1.0), `fan_heater_c` (0 = unknown), plus the advanced `fan_kp`, `fan_ti_s`, `fan_k_outer`, `fan_db_c`, `fan_hyst_c`, `fan_max_duty`, `fan_slew`, `fan_min_off_s`, `fan_off_delay_s`; level hold (1.5.0+): `hold_enabled` (bool; switching it on without `hold_target_cm` holds the level of that moment), `hold_target_cm` (cm from the sensor, at or below the full level, or `"current"`), `hold_drop_cm` (0.5–10, default 1). Refusals: `FULL_LEVEL_NOT_SET`, `DISTANCE_INVALID`, `INVALID_SETTINGS`. Same keys in CoreIOT RPC `setSettings` |
 
 ### Home Assistant entities
 

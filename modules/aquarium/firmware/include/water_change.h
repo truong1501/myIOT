@@ -23,6 +23,7 @@ public:
     float target_cm() const { return target_cm_; }
     const char* result() const { return result_; }  // last outcome / refusal reason
     bool active() const { return phase_ != WcPhase::Idle; }
+    uint32_t run_id() const { return run_id_; }  // +1 at every accepted start (tells runs apart, e.g. a top-up)
 
     // drain_cm then fill_cm (either may be 0). Returns false and sets result() on refusal.
     bool start(float drain_cm, float fill_cm, float distance_cm, bool distance_valid,
@@ -35,6 +36,7 @@ public:
         if (fill_cm > 0.0f && drain_cm == 0.0f && overflow) return refuse("OVERFLOW");
         pending_fill_cm_ = fill_cm;
         last_valid_ms_ = now;
+        ++run_id_;
         if (drain_cm > 0.0f) {
             enter(WcPhase::Draining, distance_cm + drain_cm, now);
         } else {
@@ -101,6 +103,7 @@ private:
     float pending_fill_cm_ = 0.0f;
     uint32_t phase_started_ms_ = 0;
     uint32_t last_valid_ms_ = 0;
+    uint32_t run_id_ = 0;
     const char* result_ = "IDLE";
 };
 

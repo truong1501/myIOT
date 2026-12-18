@@ -45,7 +45,7 @@ void handle_index() {
 void handle_status() {
     if (!authorized()) return;
     const uint32_t now = millis();
-    DynamicJsonDocument doc(3840);  // state + 22 settings + network + account + fw/ota
+    DynamicJsonDocument doc(4352);  // state + 25 settings + network + account + fw/ota
     doc["device_id"] = node_device_id();
     JsonObject wifi = doc.createNestedObject("wifi");
     const bool up = WiFi.status() == WL_CONNECTED;

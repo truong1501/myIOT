@@ -27,7 +27,7 @@ run() {  # dir name [extra flags...]
   fi
   "$OUT/$name" || { echo "FAIL: $name"; failed=$((failed + 1)); }
 }
-for t in test_control test_distance test_mqtt test_fan_pi; do run "$FW" "$t"; done
+for t in test_control test_level_hold test_distance test_mqtt test_fan_pi; do run "$FW" "$t"; done
 if [ -n "$SSL" ]; then
   run "$FW" test_ota -DOTA_TEST_OPENSSL -I "$SSL/include" -L "$SSL/lib" -lcrypto
 else

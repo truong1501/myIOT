@@ -109,4 +109,8 @@ void config_factory_reset() {
         prefs.clear();
         prefs.end();
     }
+    if (prefs.begin("hold", false)) {  // level hold (control.cpp): off again after a factory reset
+        prefs.clear();
+        prefs.end();
+    }
 }
