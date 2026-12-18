@@ -83,6 +83,7 @@ void setup() {
     delay(1500);  // give USB CDC time to enumerate so the banner is visible
 
     config_load(g_config);
+    control_begin();  // level hold settings (own NVS namespace)
     mqtt_begin();
     ota_begin();  // self-test bookkeeping if this is the first boot of a new image
     tinyml_begin();  // forecast model (YOLO UNO only), display only

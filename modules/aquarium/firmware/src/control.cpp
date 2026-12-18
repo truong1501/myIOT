@@ -1,7 +1,9 @@
 #include <Arduino.h>
+#include <Preferences.h>
 #include "tinyml.h"
 #include "app_state.h"
 #include "elapsed.h"
+#include "level_hold.h"
 #include "actuators.h"
 #include "mqtt_bridge.h"
 #include "ota.h"
@@ -29,6 +31,34 @@ bool wc_was_active = false;  // water change running on the last control_tick (p
 bool fan_test_active = false;
 uint32_t fan_test_started = 0;
 uint8_t fan_test_duty_now = 0;
+
+// Auto top-up ("Giữ mức nước"), see level_hold.h. Its settings live in their own NVS namespace "hold" (like TinyML),
+// so AppConfig keeps its layout and a rollback to 1.4.x still reads the tank settings.
+constexpr char kHoldNamespace[] = "hold";
+HoldSettings hold_cfg = default_hold();
+LevelHold hold;
+HoldStatus hold_status_seen = HoldStatus::Off;
+
+void hold_load() {
+    Preferences prefs;
+    if (prefs.begin(kHoldNamespace, true)) {  // read-only: fails (defaults stay) before the first save
+        hold_cfg.enabled = prefs.getBool("on", false);
+        hold_cfg.target_cm = prefs.getFloat("target", NAN);
+        hold_cfg.drop_cm = prefs.getFloat("drop", kHoldDropDefaultCm);
+        prefs.end();
+    }
+    if (!valid_hold_drop(hold_cfg.drop_cm)) hold_cfg.drop_cm = kHoldDropDefaultCm;
+    if (hold_settings_error(hold_cfg, g_config.full_distance_cm)) hold_cfg.enabled = false;  // e.g. full level reset
+}
+
+bool hold_save(const HoldSettings& h) {
+    Preferences prefs;
+    if (!prefs.begin(kHoldNamespace, false)) return false;
+    const bool ok = prefs.putBool("on", h.enabled) > 0 && prefs.putFloat("target", h.target_cm) == sizeof(float) &&
+                    prefs.putFloat("drop", h.drop_cm) == sizeof(float);
+    prefs.end();
+    return ok;
+}
 
 bool read_number(JsonVariantConst v, const char* key, float& out) {
     JsonVariantConst x = v[key];
@@ -61,6 +91,12 @@ float control_distance_cm(uint32_t now, bool& valid) {
     valid = d.reading.status == ReadingStatus::Ok && d.reading.median_ready &&
             now - d.uptime_ms < kDistanceFreshMs;
     return valid ? d.reading.median_cm : NAN;
+}
+
+void control_begin() {
+    hold_load();
+    if (hold_cfg.enabled)
+        Serial.printf("Level hold: on, keep %.1f cm, top up after %.1f cm drop\n", hold_cfg.target_cm, hold_cfg.drop_cm);
 }
 
 bool control_temperature_valid(uint32_t now) {
@@ -235,15 +271,55 @@ bool control_apply_settings(JsonVariantConst s, const char*& error) {
     }
     JsonVariantConst tinyml_on = s["tinyml_enabled"];  // kept in its own NVS namespace, not in AppConfig
     if (!tinyml_on.isNull() && !tinyml_on.is<bool>()) ok = false;
+    // Level hold (own NVS namespace): hold_enabled, hold_drop_cm, hold_target_cm (cm or "current").
+    // Switching it on without hold_target_cm keeps the level of that moment ("mức ban đầu").
+    HoldSettings hold_next = hold_cfg;
+    JsonVariantConst hold_on = s["hold_enabled"], hold_target = s["hold_target_cm"];
+    const bool hold_touched = !hold_on.isNull() || !hold_target.isNull() || !s["hold_drop_cm"].isNull();
+    if (ok && !hold_on.isNull()) {
+        ok = hold_on.is<bool>();
+        if (ok) hold_next.enabled = hold_on.as<bool>();
+    }
+    if (ok) ok = read_number(s, "hold_drop_cm", hold_next.drop_cm);
+    bool hold_current = hold_target.is<const char*>() && strcmp(hold_target.as<const char*>(), "current") == 0;
+    if (ok && !hold_current) ok = read_number(s, "hold_target_cm", hold_next.target_cm);
+    if (ok && hold_next.enabled && !hold_cfg.enabled && hold_target.isNull()) hold_current = true;
     if (!ok || !valid_tank_settings(next)) {
         error = "INVALID_SETTINGS";
         return false;
     }
-    if (!config_save(next)) {
+    if (hold_current) {
+        bool valid = false;
+        hold_next.target_cm = control_distance_cm(millis(), valid);
+        if (!valid) {
+            error = "DISTANCE_INVALID";
+            return false;
+        }
+    }
+    // Never hold above the full level: a level taken a hair above it (sensor noise) is held at the full level.
+    if (hold_next.enabled && isfinite(hold_next.target_cm) && next.full_distance_cm > 0.0f &&
+        hold_next.target_cm < next.full_distance_cm)
+        hold_next.target_cm = next.full_distance_cm;
+    if (const char* hold_error = hold_settings_error(hold_next, next.full_distance_cm)) {
+        error = hold_error;
+        return false;
+    }
+    if (!config_save(next) || (hold_touched && !hold_save(hold_next))) {
         error = "NVS_WRITE_FAILED";
         return false;
     }
     g_config = next;
+    if (hold_touched) {
+        // New hold settings while a top-up runs (e.g. "Tắt"): stop that fill, the new settings decide from here.
+        if (hold.filling() && g_state.wc.active() && g_state.wc.run_id() == hold.run()) g_state.wc.stop("STOPPED");
+        hold_cfg = hold_next;
+        hold.reset();  // saving the hold settings again also clears a latched fault
+        if (hold_cfg.enabled)
+            Serial.printf("Level hold: on, keep %.1f cm, top up after %.1f cm drop\n", hold_cfg.target_cm, hold_cfg.drop_cm);
+        else
+            Serial.println("Level hold: off");
+        mqtt_notify_state();
+    }
     if (!tinyml_on.isNull() && !tinyml_set_enabled(tinyml_on.as<bool>())) {
         error = "TINYML_NOT_AVAILABLE";
         return false;
@@ -272,6 +348,34 @@ void control_tick(uint32_t now) {
     const bool timeout_out = g_state.manual_out && manual_run_expired(now, manual_out_since, limit_ms);
     limit(g_state.manual_in, manual_in_since, "IN");
     limit(g_state.manual_out, manual_out_since, "OUT");
+
+    // Level hold: notice the end of its own fill, then maybe start the next top-up (as a water-change fill, so all
+    // of its limits apply). The fill itself starts on the next tick.
+    bool hold_fill_ended = false;
+    if (hold.filling() && (!g_state.wc.active() || g_state.wc.run_id() != hold.run())) {
+        const char* result = g_state.wc.run_id() == hold.run() ? g_state.wc.result() : "STOPPED";
+        hold.ended(result, now);
+        hold_fill_ended = true;
+        Serial.printf("Level hold: top-up ended, %s%s\n", result, hold.fault() ? " -> hold stopped (fault)" : "");
+    }
+    const bool hold_can_start = !g_state.wc.active() && !g_state.manual_in && !g_state.manual_out && !ota_locked() &&
+                                !g_state.overflow && g_config.full_distance_cm > 0.0f;
+    const float topup_cm = hold.tick(hold_cfg, distance, valid, hold_can_start, now);
+    if (topup_cm > 0.0f) {
+        if (g_state.wc.start(0.0f, topup_cm, distance, valid, g_config.full_distance_cm, g_state.overflow, now)) {
+            hold.started(g_state.wc.run_id(), now);
+            Serial.printf("Level hold: %.1f cm low, topping up to %.1f cm\n", topup_cm, g_state.wc.target_cm());
+        } else {
+            hold.refused(g_state.wc.result(), now);
+            Serial.printf("Level hold: top-up refused, %s\n", g_state.wc.result());
+        }
+    }
+    if (hold.status() != hold_status_seen) {
+        hold_status_seen = hold.status();
+        if (hold_status_seen == HoldStatus::Fault) Serial.printf("Level hold: fault %s\n", hold.fault());
+        mqtt_notify_state();
+    }
+
     uint8_t in = g_state.manual_in, out = g_state.manual_out;
     if (g_state.wc.active()) {
         in = wc.fill_on ? g_config.fill_duty : 0;
@@ -297,6 +401,7 @@ void control_tick(uint32_t now) {
         g_state.pump_stop_which = is_in ? "in" : "out";
         g_state.pump_stop_reason = pump_stop_reason(is_in, ota, g_state.overflow, wc_was_active, wc_active,
                                                     g_state.wc.result(), timed_out);
+        if (hold_fill_ended && strcmp(g_state.pump_stop_reason, "DONE") == 0) g_state.pump_stop_reason = "HOLD_DONE";
         g_state.pump_stop_uptime_s = now / 1000;
         Serial.printf("Pump %s stopped: %s\n", is_in ? "IN" : "OUT", g_state.pump_stop_reason);
         mqtt_notify_state();
@@ -400,6 +505,14 @@ void write_state_json(JsonObject o, uint32_t now) {
     if (g_state.wc.active()) wc["target_cm"] = g_state.wc.target_cm();
     else wc["target_cm"] = nullptr;
     wc["result"] = g_state.wc.result();
+    JsonObject hs = o.createNestedObject("hold");  // -> hold_status, hold_deficit_cm, ... on CoreIOT
+    hs["status"] = hold_status_name(hold.status());
+    const float deficit = hold.deficit_cm();
+    if (isfinite(deficit)) hs["deficit_cm"] = roundf(deficit * 10) / 10;
+    else hs["deficit_cm"] = nullptr;
+    hs["fault"] = hold.fault();
+    hs["last"] = hold.last_result();
+    hs["topups"] = hold.topups();
     JsonObject ps = o.createNestedObject("pump_stop");  // -> pump_stop_which/_reason/_uptime_s on CoreIOT
     ps["which"] = g_state.pump_stop_which;
     ps["reason"] = g_state.pump_stop_reason;
@@ -437,4 +550,8 @@ void write_settings_json(JsonObject o) {
     o["fan_heater_c"] = p.heater_c;
     o["fan_min_off_s"] = p.min_off_s;
     o["fan_off_delay_s"] = p.off_delay_s;
+    o["hold_enabled"] = hold_cfg.enabled;
+    if (isfinite(hold_cfg.target_cm)) o["hold_target_cm"] = hold_cfg.target_cm;
+    else o["hold_target_cm"] = nullptr;
+    o["hold_drop_cm"] = hold_cfg.drop_cm;
 }

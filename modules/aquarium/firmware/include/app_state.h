@@ -31,8 +31,9 @@ extern AppState g_state;
 bool control_set(const char* name, const char* value, const char*& error);  // pump_in|pump_out|fan
 bool control_fan_test(const char* action, const char*& error);  // web only: start|spinning|cancel
 bool control_water_change(JsonVariantConst cmd, const char*& error);  // {"action":"change|drain|fill|stop",...}
-bool control_apply_settings(JsonVariantConst settings, const char*& error);  // tank settings, saved to NVS
+bool control_apply_settings(JsonVariantConst settings, const char*& error);  // tank + level hold settings, NVS
 
+void control_begin();  // after config_load: level hold settings from NVS
 void control_tick(uint32_t now_ms);  // overflow + water change + fan -> PWM outputs
 float control_distance_cm(uint32_t now_ms, bool& valid);
 bool control_temperature_valid(uint32_t now_ms);

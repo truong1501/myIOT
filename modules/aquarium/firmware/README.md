@@ -104,6 +104,30 @@ The ultrasonic sensor looks down at the water, so draining makes the distance **
 - **Drain only** or **Fill only:** one phase.
 - **Stop:** all pumps off. Moving a pump by hand also cancels the program.
 
+## Level hold (auto top-up, 1.5.0+)
+
+"Giữ mức nước tự động" keeps the water at a saved level and refills what evaporates, from a reservoir on pump IN.
+
+- **Switch on** (web section *Giữ mức nước tự động* → *Bật, giữ mức hiện tại*, or `setSettings`
+  `{"hold_enabled": true, "hold_drop_cm": 1}`): the level of that moment becomes the held level `hold_target_cm`
+  (sensor → surface distance). `hold_target_cm` can also be given in cm, or as `"current"`. A level closer to the sensor
+  than the full level is held at the full level. Needs the full level to be set (`FULL_LEVEL_NOT_SET`).
+- **Top-up:** once the water is `hold_drop_cm` (0.5–10 cm, default 1) or more below the held level **for 30 s in a row**
+  while no other pump runs, the board starts a water-change fill back to the held level at `fill_duty`. So every
+  water-change safety applies: overflow probe, full level, `max_phase_s`, distance-sensor loss, OTA lock and
+  *DỪNG TẤT CẢ BƠM*. The pump stop shows as `HOLD_DONE`.
+- **Cooldown:** at least 10 min between two top-ups.
+- **Fault (latched):** a top-up that ends in `TIMEOUT` (reservoir empty or pump dead), `DISTANCE_LOST` or `OVERFLOW`
+  (held level too high or probe badly calibrated), or a level more than 10 cm low with the pumps idle
+  (`DROP_TOO_LARGE`: leak, drained tank, sensor fault) stops the hold. Saving the hold settings again (*Bật* on the page)
+  clears it.
+- A user stop, a manual pump or an OTA during a top-up only starts the cooldown. *Chỉ bơm ra* with the hold on is
+  refilled afterwards (more than 10 cm: fault instead), so switch the hold off first for a real drain.
+- Settings live in their own NVS namespace `hold` (keys `on`, `target`, `drop`), like TinyML, so `AppConfig` keeps its
+  layout and a rollback to 1.4.x still reads the tank settings. BOOT 5 s clears it too.
+- State: `hold` = `{status, deficit_cm, fault, last, topups}` (see [docs/MQTT.md](../../../docs/MQTT.md)); logic in
+  `include/level_hold.h`, host test `test/test_level_hold.cpp`.
+
 ## On-board web
 
 Open `http://<board IP>/` (the IP is printed on serial) and log in with `admin` / `admin`. The page does not force a change; the section **Tài khoản đăng nhập web** at the bottom changes the user name and/or password (at least 4 characters) at once, without a restart. A board updated from 1.4.3 or older keeps its old password, with user `admin`.
@@ -117,7 +141,7 @@ Settings live in NVS. On the first boot, or after holding BOOT for 5 s, they are
 | `GET /`, `GET /api/status` | page, live state |
 | `POST /api/control` | pump_in / pump_out / fan |
 | `POST /api/water_change` | change / drain / fill / stop |
-| `POST /api/settings` | tank settings (same validation as MQTT) |
+| `POST /api/settings` | tank and level-hold settings (same validation as MQTT) |
 | `POST /api/network`, `GET /api/scan` | Wi-Fi + MQTT settings (the board restarts after saving), Wi-Fi scan |
 | `POST /api/account` | Web login `{"admin_user", "admin_pass"}` (blank password = keep), applied at once |
 
@@ -164,6 +188,7 @@ If the board is stuck at `waiting for download` and prints nothing, it is in dow
 
 The tests are in `test/`:
 - `test_control.cpp`: fan curve, parsers, every water-change path, time stamps a few ms ahead of the loop's `now` (the 1.4.6 manual-pump fix).
+- `test_level_hold.cpp`: level hold settings, 30 s confirmation, ripples, busy pumps, a full top-up through `WaterChange`, cooldown, latched faults, `DROP_TOO_LARGE`, `millis()` roll-over.
 - `test_distance.cpp`: the median filter.
 - `test_mqtt.cpp`: telemetry and discovery JSON, and buffer bounds.
 - `test_tinyml.cpp`: TinyML features (history ring, warm-up, missing room data), int8 quantization, model header consistency.
@@ -186,6 +211,7 @@ T=28.50C dist=15.3cm level=420mV | in=0% out=0% fan=68%(auto) wc=idle | wifi=192
 | `include/control_logic.h` | pure helpers: fan curve, parsers, IPv4 check |
 | `include/fan_control.h` | `FanPi`: fan setpoint mode (pure) |
 | `include/water_change.h` | `WaterChange` state machine (pure) |
+| `include/level_hold.h` | `LevelHold`: automatic top-up to a held level (pure, 1.5.0) |
 | `include/app_state.h`, `src/control.cpp` | global state + the control API shared by web and MQTT (`control_set`, `control_water_change`, `control_apply_settings`, `control_tick`) |
 | `include/app_config.h`, `src/app_config.cpp` | `AppConfig` in NVS (`aquanode` namespace, version 3; v1/v2 blobs load as a prefix), defaults, validation |
 | `src/actuators.cpp` | LEDC PWM outputs |
